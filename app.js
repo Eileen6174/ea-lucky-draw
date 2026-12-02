@@ -1,0 +1,352 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let profiles=Object.create(null);
+let svgSerial=0,importBusy=false;
+let removeWinners=true;
+let events=Object.create(null),activeEventId='main',eventName='Main Event',basePlayers=[],basePrizes=[],gameArchives=[];
+let countdownTimer=null; let selectedPrize=null; let activeScreen='dashboard'; let winnerIndex=0;
+let players=[], prizes=[], history=[], winner=null, running=false, spinning=false, wheelAngle=0, raf=0, round=0, awarded=false;
+let gameMode='run',playerWheelAngle=0;
+const gameModes={
+ run:{label:'Lucky Run',brand:' / LUCKY RUN',heading:'LUCKY RUN<span>DRAW</span>',intro:'One race. One winner. Your moment in the spotlight.',start:'Start Race'},
+ name:{label:'Lucky Name',brand:' / LUCKY NAME',heading:'LUCKY NAME<span>DRAW</span>',intro:'Watch the names fly, slow down, and stop at one lucky winner.',start:'Spin Names'},
+ wheel:{label:'Spinning Wheel',brand:' / SPINNING WHEEL',heading:'SPINNING<span>WHEEL</span>',intro:'Every player has a place on the wheel. One spin finds the winner.',start:'Spin Wheel'},
+ slots:{label:'Name Slot Machine',brand:' / NAME SLOTS',heading:'NAME SLOT<span>MACHINE</span>',intro:'Three reels spin until the winning name lines up.',start:'Spin Reels',title:'JACKPOT NAME',hint:'The reels are searching for one lucky winner.'},
+ elimination:{label:'Name Elimination',brand:' / ELIMINATION',heading:'NAME<span>ELIMINATION</span>',intro:'Names disappear one by one until the winner remains.',start:'Start Elimination',title:'LAST NAME STANDING',hint:'Stay on the board to stay in the game.'},
+ spotlight:{label:'Lucky Spotlight',brand:' / SPOTLIGHT',heading:'LUCKY<span>SPOTLIGHT</span>',intro:'A roaming spotlight searches the stage for one winner.',start:'Start Spotlight',title:'IN THE SPOTLIGHT',hint:'The light will lock onto one lucky player.'},
+ cards:{label:'Roulette Cards',brand:' / ROULETTE CARDS',heading:'ROULETTE<span>CARDS</span>',intro:'Player cards shuffle before the winning card is revealed.',start:'Shuffle Cards',title:'PICK A WINNING CARD',hint:'The deck is shuffling the players.'},
+ capsules:{label:'Mystery Capsules',brand:' / CAPSULES',heading:'MYSTERY<span>CAPSULES</span>',intro:'Mystery capsules shake until one opens with the winner.',start:'Open Capsules',title:'OPEN THE LUCKY CAPSULE',hint:'One capsule contains the winning name.'},
+ balloons:{label:'Rising Names',brand:' / RISING NAMES',heading:'RISING<span>NAMES</span>',intro:'Names float into the sky while one golden winner remains.',start:'Release Names',title:'NAMES ARE RISING',hint:'Watch for the golden name.'},
+ scanner:{label:'Name Scanner',brand:' / NAME SCANNER',heading:'NAME<span>SCANNER</span>',intro:'A digital scanner sweeps the player list and locks on.',start:'Start Scan',title:'SCANNING PLAYERS',hint:'Identity scan in progress.'},
+ tornado:{label:'Name Tornado',brand:' / NAME TORNADO',heading:'NAME<span>TORNADO</span>',intro:'Player names swirl in a neon vortex before one escapes.',start:'Start Tornado',title:'ENTER THE NAME VORTEX',hint:'One name will fly into the centre.'},
+ doors:{label:'Lucky Door',brand:' / LUCKY DOOR',heading:'LUCKY<span>DOOR</span>',intro:'Mystery doors narrow down until the winning door opens.',start:'Open Doors',title:'CHOOSE THE LUCKY DOOR',hint:'Behind one door is the winner.'},
+ drop:{label:'Name Drop',brand:' / NAME DROP',heading:'NAME<span>DROP</span>',intro:'Names fall toward the glowing winner zone.',start:'Drop Names',title:'DROP INTO THE WINNER ZONE',hint:'One name will land perfectly.'}
+};
+function ui(id,msg){if(window.LuckyLanguage)window.LuckyLanguage.set(id,msg);else $(id).textContent=msg;}
+const status=msg=>ui('status',msg);
+function lines(id){const values=$(id).value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);return id==='prizes'?values:[...new Set(values)];}
+function snapshot(){return {name:eventName,players,prizes,history,profiles,basePlayers,basePrizes,gameArchives,removeWinners,round,winner,winnerIndex,awarded,selectedPrize,gameMode,manual:$('manual').checked};}
+function persist(){events[activeEventId]=snapshot();try{localStorage.setItem('luckyRunDraw',JSON.stringify({version:2,activeEventId,events}));}catch{status('Browser storage unavailable. Keep this page open and export your winners.');}}
+
+function eligiblePlayers(){return players.filter(name=>profiles[name]?.play!==false);}
+function updateGameUI(){const mode=gameModes[gameMode],open=$('gameTypeOpen'),label=$('gameTypeLabel'),brand=$('brandMode'),heading=$('gameHeading'),intro=$('gameIntro'),start=$('start');if(open)open.disabled=running||spinning||!!winner;if(label)label.textContent=mode.label;if(brand)brand.textContent=mode.brand;if(heading)heading.innerHTML=mode.heading;if(intro)intro.textContent=mode.intro;if(start?.firstElementChild)start.firstElementChild.textContent=mode.start+' ';document.querySelectorAll?.('.game-card').forEach(card=>card.classList.toggle('selected',card.dataset.game===gameMode));}
+function refresh(){ $('importPlayers').disabled=importBusy||running||spinning||!!winner; $('eventTitle').textContent=eventName;['eventSelect','newEventName','createEvent','editEventName','renameEvent'].forEach(id=>$(id).disabled=running||spinning); $('playerTotal').textContent=eligiblePlayers().length;$('prizeTotal').textContent=prizes.length;$('roundTotal').textContent=String(round+1).padStart(2,'0');$('settingsOpen').disabled=running||spinning;  ui('count',`${players.length} registered player(s), ${prizes.length} prize(s) remaining.`);$('start').disabled=running||spinning||!!winner||eligiblePlayers().length<1||!prizes.length;$('next').disabled=running||spinning||!winner||!awarded;$('save').disabled=running||spinning||!!winner; ['players','prizes','manual','selectPrize','keepWinners','playerName','playerGender','addPlayer'].forEach(id=>$(id).disabled=running||spinning||!!winner);$('spin').disabled=spinning||!winner||awarded||!prizes.length; $('prizeChoice').classList.toggle('hidden',!$('manual').checked||!prizes.length);const previousPrize=$('selectPrize').value; $('selectPrize').replaceChildren(...prizes.map((p,i)=>{let o=document.createElement('option');o.value=i;o.textContent=p;return o}));if([...$('selectPrize').options].some(o=>o.value===previousPrize))$('selectPrize').value=previousPrize; const h=$('history');h.replaceChildren();if(!history.length){let li=document.createElement('li');li.textContent=window.LuckyLanguage?.text('No winners yet.')||'No winners yet.';h.append(li);}history.forEach(x=>{let li=document.createElement('li');li.textContent=window.LuckyLanguage?.text(`Round ${x.round}: ${x.name} — ${x.prize}`)||`Round ${x.round}: ${x.name} — ${x.prize}`;h.append(li)});gameArchives.forEach((game,i)=>(game.history||[]).forEach(x=>{const li=document.createElement('li');const message='Previous game '+(i+1)+' / Round '+x.round+': '+x.name+' ? '+x.prize;li.textContent=window.LuckyLanguage?.text(message)||message;h.append(li);}));}
+function save(){
+ if(running||spinning||winner)return;
+ removeWinners=!$('keepWinners').checked;
+ const won=new Set(removeWinners?history.map(x=>x.name):[]);
+ players=lines('players').filter(n=>!won.has(n));prizes=lines('prizes');players.forEach((name,i)=>{if(!profiles[name])profiles[name]={gender:'male'};});
+ basePlayers=[...new Set([...players,...history.map(x=>x.name)])];basePrizes=[...new Set([...prizes,...history.map(x=>x.prize)])];
+ $('players').value=players.join('\n');$('prizes').value=prizes.join('\n');
+ $('track').replaceChildren();
+ status(players.length&&prizes.length?'Saved. Ready to race!':'Add at least 1 eligible player and 1 prize.');
+ persist();refresh();$('settings').close();
+}
+function runnerSVG(i,name=winner){
+ const female=profiles[name]?.gender==='female';
+ const shirt=['#47f5e0','#ff49be','#9f8cff','#ffce5c','#46baff'][i%5];
+ const id='athlete-'+(++svgSerial);
+ const leg=side=>`<g class="${side}-leg leg-swing">
+  <path d="M50 66 Q47 79 50 94" fill="none" stroke="url(#${id}-skin)" stroke-width="9" stroke-linecap="round"/>
+  <path d="M48 71 L49 88" stroke="#f8d9bc" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+  <g class="lower-leg"><path d="M50 94 Q53 105 50 121" fill="none" stroke="url(#${id}-skin)" stroke-width="6.5" stroke-linecap="round"/>
+   <path d="M50 113 L50 120" stroke="#eef2f8" stroke-width="7"/>
+   <g class="shoe"><path d="M47 120 Q51 118 54 121 L64 124 Q66 127 61 128 L46 127 Z" fill="#f4f7ff"/><path d="M47 127 L64 127" stroke="${shirt}" stroke-width="2"/><path d="M53 122 L58 124" stroke="#73849c" stroke-width="1"/></g>
+  </g>
+ </g>`;
+ const arm=side=>`<g class="${side}-arm arm-swing"><path d="M52 35 Q49 44 52 53" fill="none" stroke="url(#${id}-skin)" stroke-width="6.5" stroke-linecap="round"/><g class="forearm"><path d="M52 53 L64 42" stroke="url(#${id}-skin)" stroke-width="5.5" stroke-linecap="round"/><path d="M63 43 L67 40" stroke="#ddb08b" stroke-width="6" stroke-linecap="round"/></g></g>`;
+ return `<svg viewBox="0 0 100 140" role="img" aria-label="${female?'Female':'Male'} Malaysian athlete in ${female?'mini skirt':'shorts'}" xmlns="http://www.w3.org/2000/svg">
+ <defs><linearGradient id="${id}-skin" x1="0" x2="1"><stop stop-color="#edc7a5"/><stop offset=".55" stop-color="#ddb08b"/><stop offset="1" stop-color="#bc8968"/></linearGradient><linearGradient id="${id}-jersey" x1="0" x2="1"><stop stop-color="${shirt}"/><stop offset="1" stop-color="${shirt}" stop-opacity=".65"/></linearGradient></defs>
+ <ellipse class="ground-shadow" cx="50" cy="134" rx="24" ry="3" fill="#000" opacity=".28"/>
+ <g class="athlete-body">
+ <g opacity=".82">${leg('back')}${arm('back')}</g>
+ ${leg('front')}
+ <g class="torso"><path d="M48 29 L51 23 L57 24 L56 33" fill="url(#${id}-skin)"/>
+ <path d="${female?'M46 29 Q53 25 58 31 L60 42 L57 52 L61 62 L40 62 L44 49 L42 36 Z':'M43 30 Q51 24 60 30 L64 42 L61 62 L39 62 L40 43 Z'}" fill="url(#${id}-jersey)"/>
+ <path d="M44 34 L44 53 M59 35 L58 53" stroke="#ffffff66" stroke-width="1.3"/>
+ <path d="M44 34 H52 V40 H44 Z" fill="#fff"/><path d="M44 35 H52 M44 37 H52 M44 39 H52" stroke="#e54c63" stroke-width=".7"/><path d="M44 34 H48 V37 H44 Z" fill="#2446a4"/>
+ <path d="M44 44 H56 V53 H44 Z" fill="#f4f7ff" opacity=".95"/><text x="50" y="50.8" font-size="5.5" font-weight="800" text-anchor="middle" fill="#233148">${String(i+1).padStart(2,'0')}</text>
+ </g>
+ ${female?'<g class="running-skirt"><path d="M40 59 L60 59 L68 78 Q52 83 33 77 Z" fill="#263652"/><path d="M40 61 L60 61" stroke="'+shirt+'" stroke-width="2.5"/><path d="M43 65 L39 77 M50 65 L50 79 M57 65 L62 78" stroke="#60718c" stroke-width="1.3"/><path d="M35 77 Q51 82 67 78" fill="none" stroke="'+shirt+'" stroke-width="1.5"/></g>':'<g class="running-shorts"><path d="M40 59 H60 L65 77 L53 81 L50 70 L47 81 L35 77 Z" fill="#263652"/><path d="M40 61 H60" stroke="'+shirt+'" stroke-width="2.5"/><path d="M39 65 L36 76 M60 65 L63 76" stroke="#fff" stroke-width="1.7"/><path d="M50 65 V70" stroke="#101a2c" stroke-width="1.2"/></g>'}
+ <g class="runner-head"><path d="M48 10 Q55 5 62 10 L64 19 L67 22 L63 24 Q61 30 54 27 L49 23 Z" fill="url(#${id}-skin)"/><path d="M48 19 Q43 6 51 4 Q61 0 64 10 L60 12 L54 9 L50 19 Z" fill="#352b28"/>
+ ${female?'<path class="ponytail" d="M48 9 Q39 4 36 15 Q32 25 23 23 Q32 31 40 23 L49 13 Z" fill="#352b28"/>':''}
+ <path d="M52 17 Q48 14 49 20 L52 22" fill="none" stroke="#b78262" stroke-width="1"/><path d="M59 16 L62 16" stroke="#3d302e" stroke-width="1.2"/><path d="M59 23 Q62 24 63 22" stroke="#955f4c" stroke-width=".8" fill="none"/>
+ </g>
+ ${arm('front')}
+ </g></svg>`;
+}
+
+function race(){if(running||winner||eligiblePlayers().length<1||!prizes.length)return;unlockSound(); selectedPrize=$('manual').checked?Number($('selectPrize').value):null; running=true;awarded=false;round++;showScreen('raceScreen');ui('raceRound','ROUND '+String(round).padStart(2,'0'));refresh();status(`Round ${round}: Get ready!`);const track=$('track');track.replaceChildren();const runners=eligiblePlayers().map((name,i)=>{const lane=document.createElement('div');lane.className='lane';const r=document.createElement('div');r.className='runner js-gait';const e=document.createElement('span');e.className='character';e.innerHTML=runnerSVG(i,name);const t=document.createElement('span');t.className='runner-name';t.textContent=name;r.append(t,e);lane.append(r);track.append(lane);const joints={};for(const side of ['front','back']){const leg=e.querySelector?.('.'+side+'-leg');const arm=e.querySelector?.('.'+side+'-arm');joints[side]={leg,knee:leg?.querySelector('.lower-leg'),foot:leg?.querySelector('.shoe'),arm,elbow:arm?.querySelector('.forearm')};}return {name,lane,r,e,joints,gaitPhase:i*.17};});const winningIndex=Math.floor(Math.random()*runners.length);const earlyLeader=runners.length>1?(winningIndex+1+Math.floor(Math.random()*(runners.length-1)))%runners.length:winningIndex;const duration=15000;const overlay=$('countdown'),number=$('countdownNumber');overlay.classList.remove('hidden');overlay.classList.remove('go');let count=4;ui('countdownNumber','');let start=0,lastGaitTime=0;function beginRace(){window.LuckySound?.race();runners.forEach(x=>x.r.classList.add('racing'));status(`Round ${round}: Runners are racing!`);start=performance.now();lastGaitTime=start;raf=requestAnimationFrame(frame);}countdownTimer=setInterval(()=>{count--;if(count>0){ui('countdownNumber',count);window.LuckySound?.countdown(count);number.style.animation='none';void number.offsetWidth;number.style.animation='countPop .7s ease-out';}else if(count===0){ui('countdownNumber','GO!');overlay.classList.add('go');window.LuckySound?.countdown(0);beginRace();}else{clearInterval(countdownTimer);countdownTimer=null;overlay.classList.add('hidden');}},1000);function frame(now){const dt=Math.max(0,Math.min(.08,(now-lastGaitTime)/1000));lastGaitTime=now;const p=Math.min(1,(now-start)/duration);runners.forEach((x,i)=>{const progress=raceProgress(p,i,winningIndex,earlyLeader);const max=Math.max(0,x.lane.clientWidth-x.r.offsetWidth-16);x.r.style.transform=`translateX(${progress*max}px)`;const delta=Math.min(.002,p);const speed=delta>0?(progress-raceProgress(p-delta,i,winningIndex,earlyLeader))/delta:1;const rate=Math.max(.8,Math.min(1.4,.75+speed*.35));animateRunnerFeet(x,dt,rate);});if(p<1){raf=requestAnimationFrame(frame);}else{running=false;winner=runners[winningIndex].name;runners[winningIndex].lane.classList.add('winner');runners.forEach(x=>x.r.classList.remove('racing'));runners[winningIndex].r.classList.add('champion');status(`🏆 ${winner} reached the finish line first!`);winnerIndex=winningIndex;showWinner();drawWheel();persist();celebrate();refresh();}}}
+function completePlayerDraw(name,index,message){running=false;spinning=false;winner=name;winnerIndex=index;window.LuckySound?.stop(true);status(message);showWinner();drawWheel();persist();celebrate();refresh();updateGameUI();}
+function luckyName(){if(running||spinning||winner||eligiblePlayers().length<1||!prizes.length)return;unlockSound();selectedPrize=$('manual').checked?Number($('selectPrize').value):null;const names=eligiblePlayers(),chosen=Math.floor(Math.random()*names.length);round++;spinning=true;showScreen('nameScreen');ui('nameRound','ROUND '+String(round).padStart(2,'0'));updateGameUI();refresh();window.LuckySound?.wheel();const display=$('spinningName'),start=performance.now(),duration=5200;let last=-1;function frame(now){const p=Math.min(1,(now-start)/duration),gap=55+Math.pow(p,3)*650,index=Math.floor((now-start)/gap)%names.length;if(index!==last){display.textContent=names[index];display.classList.remove('name-pop');void display.offsetWidth;display.classList.add('name-pop');window.LuckySound?.wheelTick();last=index;}if(p<1)raf=requestAnimationFrame(frame);else{display.textContent=names[chosen];display.classList.add('is-winner');setTimeout(()=>completePlayerDraw(names[chosen],chosen,'Lucky Name stopped at '+names[chosen]+'!'),650);}}raf=requestAnimationFrame(frame);}
+function drawPlayerWheel(){const canvas=$('playerWheel'),ctx=canvas.getContext('2d'),names=eligiblePlayers(),n=names.length;if(!n)return;const c=450,r=405,step=2*Math.PI/n;ctx.clearRect(0,0,900,900);ctx.beginPath();ctx.arc(c,c,435,0,Math.PI*2);ctx.fillStyle='#10172d';ctx.fill();ctx.strokeStyle='#47f5e0';ctx.lineWidth=6;ctx.stroke();names.forEach((name,i)=>{const a=playerWheelAngle+i*step;ctx.beginPath();ctx.moveTo(c,c);ctx.arc(c,c,r,a,a+step);ctx.closePath();ctx.fillStyle=colors[i%colors.length];ctx.fill();ctx.strokeStyle='#ffffffaa';ctx.lineWidth=3;ctx.stroke();ctx.save();ctx.translate(c,c);ctx.rotate(a+step/2);ctx.fillStyle='#0b1224';ctx.textAlign='right';ctx.textBaseline='middle';ctx.font='900 '+Math.max(12,Math.min(36,step*175))+'px system-ui';ctx.fillText(name,r-25,0,270);ctx.restore();});ctx.beginPath();ctx.arc(c,c,80,0,Math.PI*2);ctx.fillStyle='#0b1224';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.stroke();ctx.fillStyle='#47f5e0';ctx.font='900 25px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('SPIN',c,c);}
+function luckyWheel(){if(running||spinning||winner||eligiblePlayers().length<1||!prizes.length)return;unlockSound();selectedPrize=$('manual').checked?Number($('selectPrize').value):null;const names=eligiblePlayers(),selected=Math.floor(Math.random()*names.length),step=2*Math.PI/names.length,target=-Math.PI/2-(selected+.5)*step,normalize=x=>((x%(2*Math.PI))+2*Math.PI)%(2*Math.PI),delta=normalize(target-playerWheelAngle)+Math.PI*2*7,initial=playerWheelAngle,start=performance.now(),duration=6200;round++;spinning=true;showScreen('playerWheelScreen');ui('playerWheelRound','ROUND '+String(round).padStart(2,'0'));ui('playerWheelStatus','Spinning...');drawPlayerWheel();updateGameUI();refresh();window.LuckySound?.wheel();let last=-1;function frame(now){const p=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-p,4);playerWheelAngle=initial+delta*ease;const segment=Math.floor((playerWheelAngle+Math.PI/2)/step);if(segment!==last){window.LuckySound?.wheelTick();last=segment;}drawPlayerWheel();if(p<1)raf=requestAnimationFrame(frame);else{ui('playerWheelStatus','Winner: '+names[selected]);setTimeout(()=>completePlayerDraw(names[selected],selected,'The wheel selected '+names[selected]+'!'),650);}}raf=requestAnimationFrame(frame);}
+function finishThemedDraw(names,chosen,mode,stage,tiles){const winningTile=tiles[chosen],needsReveal=['slots','cards','capsules','doors'].includes(gameMode);stage.classList.add('is-revealing');tiles.forEach((tile,i)=>{tile.classList.remove('active','ajar');tile.classList.toggle('out',i!==chosen);tile.classList.toggle('winner',i===chosen);});stage.prepend(winningTile);ui('specialHint',needsReveal?'Winner selected — revealing...':'Winner: '+names[chosen]);requestAnimationFrame(()=>winningTile.classList.add('zoomed'));setTimeout(()=>{winningTile.classList.add('revealed');ui('specialHint','Winner: '+names[chosen]);},gameMode==='doors'?1200:700);setTimeout(()=>{stage.classList.remove('is-revealing');completePlayerDraw(names[chosen],chosen,mode.label+' selected '+names[chosen]+'!');},gameMode==='doors'?3100:3000);}
+function eliminationDraw(){
+ if(running||spinning||winner||eligiblePlayers().length<1||!prizes.length)return;
+ unlockSound();selectedPrize=$('manual').checked?Number($('selectPrize').value):null;
+ const names=eligiblePlayers(),chosen=Math.floor(Math.random()*names.length),mode=gameModes.elimination,stage=$('specialStage');
+ round++;spinning=true;showScreen('specialScreen');$('specialScreen').dataset.mode='elimination';ui('specialEyebrow','ELIMINATION / LIVE DRAW');ui('specialTitle',mode.title);ui('specialRound','ROUND '+String(round).padStart(2,'0'));ui('specialHint','Every X removes one name. Stay on the board!');stage.className='special-stage elimination-stage';stage.classList.add(names.length>30?'density-xl':names.length>18?'density-large':names.length>10?'density-medium':'density-small');stage.replaceChildren();const columns=Math.max(1,Math.ceil(Math.sqrt(names.length*1.65))),rows=Math.ceil(names.length/columns);stage.style.setProperty('--name-cols',columns);stage.style.setProperty('--name-rows',rows);stage.style.setProperty('--name-count',names.length);
+ const tiles=names.map((name,i)=>{const tile=document.createElement('div');tile.className='draw-tile elimination-tile';tile.dataset.index=i;const x=document.createElement('span');x.className='draw-symbol elimination-x';x.textContent='X';const label=document.createElement('strong');label.textContent=name;tile.append(x,label);stage.append(tile);return tile;});
+ const order=tiles.map((_,i)=>i).filter(i=>i!==chosen);for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+ updateGameUI();refresh();window.LuckySound?.elimination();let remaining=tiles.length;
+ function eliminateNext(){
+  if(!order.length){const winningTile=tiles[chosen];window.LuckySound?.stop();ui('specialHint','The last name standing is... '+names[chosen]+'!');stage.classList.add('elimination-finale');winningTile.classList.add('winner','elimination-winner');stage.prepend(winningTile);requestAnimationFrame(()=>winningTile.classList.add('zoomed'));setTimeout(()=>completePlayerDraw(names[chosen],chosen,'Name Elimination winner: '+names[chosen]+'!'),1100);return;}
+  const index=order.shift(),tile=tiles[index],delay=remaining>12?210:remaining>=10?480:remaining>5?950:remaining>3?1350:remaining===3?2100:3800,markTime=remaining===2?1800:Math.max(220,Math.min(1050,delay*.58));
+  ui('specialHint',remaining===2?'Final two — who will survive?':remaining+' names remain');tile.classList.add('eliminating');window.LuckySound?.wheelTick();
+  setTimeout(()=>{tile.classList.remove('eliminating');tile.classList.add('out','eliminated');remaining--;},markTime);
+  setTimeout(eliminateNext,delay);
+ }
+ setTimeout(eliminateNext,700);
+}
+function themedDraw(){
+ if(running||spinning||winner||eligiblePlayers().length<1||!prizes.length)return;
+ unlockSound();selectedPrize=$('manual').checked?Number($('selectPrize').value):null;
+ const names=eligiblePlayers(),chosen=Math.floor(Math.random()*names.length),mode=gameModes[gameMode],stage=$('specialStage');
+ round++;spinning=true;showScreen('specialScreen');$('specialScreen').dataset.mode=gameMode;
+ ui('specialEyebrow',gameMode.toUpperCase()+' / LIVE DRAW');ui('specialTitle',mode.title);ui('specialRound','ROUND '+String(round).padStart(2,'0'));ui('specialHint',mode.hint);
+ stage.className='special-stage';stage.removeAttribute('style');stage.replaceChildren();if(gameMode==='cards'){const columns=Math.max(1,Math.ceil(Math.sqrt(names.length*1.6))),rows=Math.ceil(names.length/columns);stage.classList.add('card-stage',names.length>30?'density-xl':names.length>18?'density-large':names.length>10?'density-medium':'density-small');stage.style.setProperty('--card-cols',columns);stage.style.setProperty('--card-rows',rows);}
+ const tiles=names.map((name,i)=>{const tile=document.createElement('div');tile.className='draw-tile';tile.dataset.index=i;const symbol=document.createElement('span');symbol.className='draw-symbol';symbol.textContent={slots:'7',elimination:'×',spotlight:'✦',cards:'?',capsules:'●',balloons:'↑',scanner:'⌁',tornado:'↻',doors:'▥',drop:'↓'}[gameMode]||'✦';const label=document.createElement('strong');label.textContent=name;tile.append(symbol,label);stage.append(tile);return tile;});
+ updateGameUI();refresh();(gameMode==='elimination'?window.LuckySound?.elimination():window.LuckySound?.wheel());let tick=0,active=-1;
+ const interval=setInterval(()=>{if(active>=0)tiles[active]?.classList.remove('active');active=(tick*7+Math.floor(tick/3))%tiles.length;tiles[active]?.classList.add('active');window.LuckySound?.wheelTick();if(gameMode==='elimination'&&tick>3&&tick%2===0){const remaining=tiles.filter((tile,i)=>i===chosen||!tile.classList.contains('out'));const target=remaining.find(tile=>Number(tile.dataset.index)!==chosen);target?.classList.add('out');}if(gameMode==='doors'&&tick%3===0)tiles.forEach((tile,i)=>tile.classList.toggle('ajar',(i+tick)%3===0));tick++;},120);
+ setTimeout(()=>{clearInterval(interval);window.LuckySound?.stop();window.LuckySound?.announceWinner();finishThemedDraw(names,chosen,mode,stage,tiles);},5200);
+}
+function startGame(){if(gameMode==='name')luckyName();else if(gameMode==='wheel')luckyWheel();else if(gameMode==='run')race();else if(gameMode==='elimination')eliminationDraw();else themedDraw();}
+const colors=['#f97373','#fbbf24','#38bdf8','#a78bfa','#34d399','#fb7185','#60a5fa','#f59e0b'];
+function drawWheel(){
+ const ctx=$('wheel').getContext('2d'),n=prizes.length;if(!n)return;
+ const center=450,radius=405,step=2*Math.PI/n;
+ ctx.clearRect(0,0,900,900);
+ ctx.beginPath();ctx.arc(center,center,436,0,Math.PI*2);ctx.fillStyle='#121c36';ctx.fill();ctx.strokeStyle='#68fff0';ctx.lineWidth=5;ctx.stroke();
+ for(let i=0;i<n;i++){
+  const a=wheelAngle+i*step;
+  ctx.beginPath();ctx.moveTo(center,center);ctx.arc(center,center,radius,a,a+step);ctx.closePath();ctx.fillStyle=colors[i%colors.length];ctx.fill();ctx.strokeStyle='#ffffffaa';ctx.lineWidth=3;ctx.stroke();
+  ctx.save();ctx.translate(center,center);ctx.rotate(a+step/2);
+  ctx.fillStyle='#101a32';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.textAlign='right';
+  const fontSize=Math.max(11,Math.min(40,step*285*.65));ctx.font='900 '+fontSize+'px system-ui';
+  const label=prizes[i];ctx.fillText(label,radius-22,0,285);
+  ctx.restore();
+ }
+ for(let i=0;i<48;i++){const a=i*Math.PI/24;ctx.beginPath();ctx.arc(center+422*Math.cos(a),center+422*Math.sin(a),4,0,Math.PI*2);ctx.fillStyle=i%2?'#fff4c1':'#47f5e0';ctx.fill();}
+ ctx.beginPath();ctx.arc(center,center,78,0,Math.PI*2);ctx.fillStyle='#0c1428';ctx.fill();ctx.strokeStyle='#ffffff';ctx.lineWidth=5;ctx.stroke();
+ ctx.fillStyle='#47f5e0';ctx.font='900 34px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('EA',center,center-13);ctx.font='700 16px system-ui';ctx.fillStyle='#fff';ctx.fillText('LUCKY DRAW',center,center+20);
+}
+
+function award(index){if(!winner||awarded||!Number.isInteger(index)||index<0||index>=prizes.length)return;awarded=true;const prize=prizes.splice(index,1)[0];history.push({round,name:winner,prize});if(removeWinners)players=players.filter(n=>n!==winner);ui('result',`🎉 ${winner} wins ${prize}!`);status(`Round ${round} complete. Click Next Round to continue.`);$('players').value=players.join('\n');$('prizes').value=prizes.join('\n');persist();celebrate();refresh();showPrizePopup(prize);}
+function polishWheelCanvas(canvas){const ctx=canvas.getContext('2d'),c=canvas.width/2;if(!ctx.createRadialGradient)return;const g=ctx.createRadialGradient(c-20,c-28,4,c,c,82);if(!g||!g.addColorStop)return;ctx.save();ctx.beginPath();ctx.arc(c,c,c-18,0,Math.PI*2);ctx.strokeStyle='#fff8d088';ctx.lineWidth=5;ctx.stroke();ctx.beginPath();ctx.arc(c,c,c-30,Math.PI*1.08,Math.PI*1.72);ctx.strokeStyle='#ffffff55';ctx.lineWidth=10;ctx.stroke();g.addColorStop(0,'#fff5c9');g.addColorStop(.35,'#d79b38');g.addColorStop(1,'#5a2d12');ctx.beginPath();ctx.arc(c,c,76,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();ctx.strokeStyle='#fff2aa';ctx.lineWidth=4;ctx.stroke();ctx.beginPath();ctx.arc(c,c,54,0,Math.PI*2);ctx.strokeStyle='#572b15';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff8d5';ctx.font='900 22px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('SPIN',c,c+1);ctx.restore();}
+const basicDrawWheel=drawWheel,basicDrawPlayerWheel=drawPlayerWheel;drawWheel=()=>{basicDrawWheel();polishWheelCanvas($('wheel'));};drawPlayerWheel=()=>{basicDrawPlayerWheel();polishWheelCanvas($('playerWheel'));};
+function spin(){if(!winner||awarded||spinning||!prizes.length)return;unlockSound();if($('manual').checked){award(selectedPrize);return;}spinning=true;window.LuckySound?.wheel();refresh();const selected=Math.floor(Math.random()*prizes.length),step=2*Math.PI/prizes.length,target=-Math.PI/2-(selected+.5)*step;const normalize=x=>((x%(2*Math.PI))+2*Math.PI)%(2*Math.PI);const delta=normalize(target-wheelAngle)+2*Math.PI*6;const initial=wheelAngle,start=performance.now(),duration=4500;let lastSegment=-1;function frame(now){const p=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-p,4);wheelAngle=initial+delta*ease;const segment=Math.floor((wheelAngle+Math.PI/2)/step);if(segment!==lastSegment){window.LuckySound?.wheelTick();lastSegment=segment;}drawWheel();if(p<1)raf=requestAnimationFrame(frame);else{window.LuckySound?.stop();spinning=false;award(selected);}}raf=requestAnimationFrame(frame);}
+function next(){if(!winner||!awarded||running||spinning)return;$('prizePopup').close();window.LuckySound?.stop();showScreen('dashboard');winner=null;awarded=false;$('wheelPanel').classList.add('hidden');$('track').replaceChildren();status(players.length>=1&&prizes.length?'Ready for the next '+gameModes[gameMode].label+' round.':'Event finished! Not enough players or prizes for another round.');persist();refresh();updateGameUI();}
+function reset(){
+ if(!confirm(window.LuckyLanguage?.text('Restart this event from round 1? All configured players and prizes will return. Current results will be archived.')||'Restart this event from round 1? All configured players and prizes will return. Current results will be archived.'))return;
+ if(!running&&!spinning&&!winner)save();
+ $('prizePopup').close();window.LuckySound?.stop();cancelAnimationFrame(raf);if(countdownTimer)clearInterval(countdownTimer);countdownTimer=null;
+ if(history.length)gameArchives.push({finishedAt:new Date().toISOString(),history:history.map(x=>({...x}))});
+ players=[...basePlayers];prizes=[...basePrizes];history=[];round=0;winner=null;awarded=false;running=false;spinning=false;wheelAngle=0;selectedPrize=null;
+ $('players').value=players.join('\n');$('prizes').value=prizes.join('\n');$('countdown').classList.add('hidden');$('track').replaceChildren();$('confetti').replaceChildren();ui('result','');showScreen('dashboard');$('settings').close();persist();refresh();status('Event restarted. All players and prizes are ready again.');
+}
+function stopGame(){if(!running&&!spinning)return;running=false;spinning=false;cancelAnimationFrame(raf);raf=0;if(countdownTimer)clearInterval(countdownTimer);countdownTimer=null;window.LuckySound?.stop();$('countdown').classList.add('hidden');$('prizePopup').close();$('track').replaceChildren();$('confetti').replaceChildren();showScreen('dashboard');status('Game stopped. Ready to start again.');refresh();updateGameUI();}
+
+function exportCSV(){const quote=x=>'"'+String(/^[=+@\-\t\r]/.test(String(x))?"'"+x:x).replaceAll('"','""')+'"';const rows=[...gameArchives.flatMap((game,i)=>(game.history||[]).map(x=>[i+1,x.round,x.name,x.prize])),...history.map(x=>[gameArchives.length+1,x.round,x.name,x.prize])];const csv='Game,Round,Winner,Prize\r\n'+rows.map(row=>row.map(quote).join(',')).join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ea-lucky-draw-winners.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+$('save').onclick=save;$('start').onclick=startGame;$('spin').onclick=spin;$('next').onclick=next;$('reset').onclick=reset;$('export').onclick=exportCSV;$('manual').onchange=()=>{persist();refresh();if(winner){ui('spin',$('manual').checked?'🎁 Award Selected Prize':'🎡 Spin for Prize');}};
+function loadEvent(saved={}){$('prizePopup').close();
+ const strings=x=>Array.isArray(x)?x.filter(v=>typeof v==='string'):[];
+ eventName=typeof saved.name==='string'?saved.name:'Main Event';players=strings(saved.players);prizes=strings(saved.prizes);history=Array.isArray(saved.history)?saved.history.filter(x=>x&&typeof x.name==='string'&&typeof x.prize==='string'&&Number.isInteger(x.round)):[];
+ basePlayers=Array.isArray(saved.basePlayers)?strings(saved.basePlayers):[...new Set([...players,...history.map(x=>x.name)])];basePrizes=Array.isArray(saved.basePrizes)?strings(saved.basePrizes):[...new Set([...prizes,...history.map(x=>x.prize)])];gameArchives=Array.isArray(saved.gameArchives)?saved.gameArchives:[];
+ profiles=Object.create(null);if(saved.profiles&&typeof saved.profiles==='object')for(const [name,p] of Object.entries(saved.profiles))if(p&&['male','female'].includes(p.gender))profiles[name]={gender:p.gender,play:p.play!==false};
+ removeWinners=saved.removeWinners!==false;$('keepWinners').checked=!removeWinners;$('manual').checked=!!saved.manual;round=Math.max(Number.isInteger(saved.round)?saved.round:0,...history.map(x=>x.round));winner=typeof saved.winner==='string'?saved.winner:null;winnerIndex=Number.isInteger(saved.winnerIndex)?saved.winnerIndex:0;awarded=!!saved.awarded;selectedPrize=Number.isInteger(saved.selectedPrize)?saved.selectedPrize:null;gameMode=gameModes[saved.gameMode]&&saved.gameMode!=='slots'?saved.gameMode:'run';running=false;spinning=false;updateGameUI();
+ $('players').value=players.join('\n');$('prizes').value=prizes.join('\n');$('playerName').value='';ui('playerMessage','');$('track').replaceChildren();ui('result','');showScreen('dashboard');refresh();
+ if(winner){if(awarded){openPrize();const last=history[history.length-1];ui('result',last?last.name+' wins '+last.prize+'!':'Prize recorded.');}else showWinner();}
+}
+function renderEvents(){const select=$('eventSelect');select.replaceChildren(...Object.entries(events).map(([id,event])=>{const option=document.createElement('option');option.value=id;option.textContent=event.name||'Main Event';return option;}));select.value=activeEventId;$('editEventName').value=eventName;}
+function stashEvent(){if(!winner&&!running&&!spinning)save();else persist();}
+function switchEvent(id){if(running||spinning||!events[id])return;stashEvent();window.LuckySound?.stop();activeEventId=id;loadEvent(events[id]);persist();renderEvents();renderProfiles();$('settings').showModal();status('Selected event: '+eventName);}
+function createEvent(){
+ if(running||spinning)return;const name=$('newEventName').value.trim();if(!name)return;
+ if(Object.values(events).some(e=>e.name.toLowerCase()===name.toLowerCase())){status('An event with this name already exists. Choose it from the list.');return;}
+ stashEvent();window.LuckySound?.stop();activeEventId='event-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);loadEvent({name});persist();renderEvents();renderProfiles();$('newEventName').value='';$('settings').showModal();status('Created event: '+name);
+}
+try{const saved=JSON.parse(localStorage.getItem('luckyRunDraw'));if(saved?.version===2&&saved.events&&typeof saved.events==='object'){for(const [id,event] of Object.entries(saved.events))if(event&&typeof event==='object')events[id]=event;activeEventId=events[saved.activeEventId]?saved.activeEventId:Object.keys(events)[0]||'main';loadEvent(events[activeEventId]);}else loadEvent(saved||{});}catch(e){console.warn('Could not restore saved event',e);loadEvent();}
+events[activeEventId]=snapshot();renderEvents();
+$('eventSelect').onchange=()=>switchEvent($('eventSelect').value);$('createEvent').onclick=createEvent;
+$('newEventName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();createEvent();}};
+
+function unlockSound(){window.LuckySound?.unlock($('mute').checked);}
+function celebrate(){if(winner||activeScreen==='winnerScreen')window.LuckySound?.announceWinner();else window.LuckySound?.victory(false);const box=$('confetti');box.replaceChildren();for(let i=0;i<85;i++){const piece=document.createElement('i');piece.style.cssText='left:'+Math.random()*100+'%;background:'+colors[i%colors.length]+';animation-delay:'+Math.random()*.8+'s;transform:rotate('+Math.random()*360+'deg)';box.append(piece);}setTimeout(()=>box.replaceChildren(),4500);}
+$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{status('Full-screen unavailable. Use your browser full-screen shortcut (F11).');}};
+$('gameTypeOpen').onclick=()=>{if(!running&&!spinning&&!winner){updateGameUI();$('gameType').showModal();}};
+$('gameTypeClose').onclick=()=>$('gameType').close();
+document.querySelectorAll?.('.game-card').forEach(card=>card.onclick=()=>{if(running||spinning||winner)return;gameMode=card.dataset.game;updateGameUI();persist();$('gameType').close();status(gameModes[gameMode].label+' selected. Add players and prizes, then start the draw.');});
+
+function showScreen(id){activeScreen=id;document.documentElement.classList.toggle('arena-active',id==='raceScreen'||id==='nameScreen'||id==='playerWheelScreen'||id==='specialScreen');document.documentElement.classList.toggle('wheel-active',id==='wheelPanel');['dashboard','raceScreen','nameScreen','playerWheelScreen','specialScreen','winnerScreen','wheelPanel'].forEach(key=>$(key).classList.toggle('hidden',key!==id));window.scrollTo?.({top:0,behavior:'instant'});}
+function showWinner(){showScreen('winnerScreen');$('winnerName').textContent=winner;$('winnerAvatar').innerHTML=winnerSVG(winnerIndex,winner);}
+function openPrize(){if(!winner)return;showScreen('wheelPanel');$('wheelWinner').textContent=winner;ui('wheelTitle',$('manual').checked?'Your selected prize.':'Spin for your prize.');ui('spin',$('manual').checked?'Award Selected Prize':'Spin for Prize');ui('result',awarded?'Prize recorded. Click Next Round.':$('manual').checked?'Your selected prize: '+prizes[selectedPrize]:'Your prize is one spin away.');drawWheel();refresh();}
+$('getPrize').onclick=()=>{openPrize();spin();};
+ $('settingsOpen').onclick=()=>{if(!running&&!spinning){ensurePrizeEditor();renderProfiles();renderPrizes();$('settings').showModal();}};
+$('settingsClose').onclick=()=>$('settings').close();
+
+function renderProfiles(){
+ const container=$('playerProfiles');container.replaceChildren();const won=new Set($('keepWinners').checked?[]:history.map(x=>x.name));
+ lines('players').filter(name=>!won.has(name)).forEach((name,i)=>{
+  if(!profiles[name])profiles[name]={gender:'male'};
+  const row=document.createElement('div');row.className='profile-row';
+  const label=document.createElement('input');label.type='text';label.value=name;label.setAttribute('aria-label','Edit player '+name);label.disabled=!!winner||running||spinning;label.onchange=()=>{const renamed=label.value.trim();const names=lines('players');if(!renamed||names.some(n=>n===renamed&&n!==name)){label.value=name;return;}profiles[renamed]={...profiles[name]};$('players').value=names.map(n=>n===name?renamed:n).join('\n');renderProfiles();};
+  const gender=document.createElement('select');gender.setAttribute('aria-label',name+' runner gender');
+  ['male','female'].forEach(value=>{const option=document.createElement('option');option.value=value;option.textContent=value==='male'?'M':'F';gender.append(option);});gender.value=profiles[name].gender;
+  gender.disabled=!!winner||running||spinning;
+  gender.onchange=()=>{profiles[name].gender=gender.value;};
+  const remove=document.createElement('button');remove.textContent=window.LuckyLanguage?.text('Remove')||'Remove';remove.className='secondary';remove.disabled=!!winner||running||spinning;remove.onclick=()=>{$('players').value=lines('players').filter(n=>n!==name).join('\n');renderProfiles();};const playLabel=document.createElement('label');playLabel.className='play-choice';const play=document.createElement('input');play.type='checkbox';play.checked=profiles[name].play!==false;play.disabled=!!winner||running||spinning;play.setAttribute('aria-label','Include '+name+' in this round');play.onchange=()=>{profiles[name].play=play.checked;};const playText=document.createElement('span');playText.textContent=window.LuckyLanguage?.text('Play')||'Play';playLabel.append(play,playText);row.append(label,gender,remove,playLabel);container.append(row);
+ });
+}
+
+function ensurePrizeEditor(){
+ if($('prizeProfiles'))return;
+ const textarea=$('prizes');
+ const section=textarea.closest('section');
+ textarea.hidden=true;
+ if(textarea.previousElementSibling?.tagName==='LABEL')textarea.previousElementSibling.hidden=true;
+ const entry=document.createElement('div');entry.className='player-entry';
+ entry.innerHTML='<label for="prizeName">Prize name<input id="prizeName" type="text" maxlength="150" placeholder="Enter prize name" autocomplete="off"></label><button id="addPrize" type="button" class="primary">Add</button>';
+ const files=document.createElement('div');files.className='player-file-actions';files.innerHTML='<label class="file-label">Import Excel / CSV<input id="importPrizes" type="file" accept=".xlsx,.csv,.tsv"></label>';
+ const message=document.createElement('p');message.id='prizeMessage';message.className='hint';message.setAttribute('role','status');
+ const list=document.createElement('div');list.id='prizeProfiles';list.className='player-profiles';
+ section.insertBefore(entry,textarea);section.insertBefore(files,textarea);section.insertBefore(message,textarea);section.insertBefore(list,textarea);
+ $('addPrize').onclick=()=>{const value=$('prizeName').value.trim();if(!value)return;const values=lines('prizes');$('prizes').value=[...values,value].join('\n');$('prizeName').value='';renderPrizes();refresh();};
+ $('prizeName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('addPrize').click();}};
+ $('importPrizes').onchange=()=>importPrizeFile($('importPrizes').files?.[0]);
+}
+function renderPrizes(){
+ ensurePrizeEditor();$('addPrize').disabled=!!winner||running||spinning;$('prizeName').disabled=!!winner||running||spinning;$('importPrizes').disabled=!!winner||running||spinning;const container=$('prizeProfiles');container.replaceChildren();
+ lines('prizes').forEach((prize,index)=>{const row=document.createElement('div');row.className='profile-row';const input=document.createElement('input');input.type='text';input.value=prize;input.setAttribute('aria-label','Edit prize '+prize);input.disabled=!!winner||running||spinning;input.onchange=()=>{const value=input.value.trim(),values=lines('prizes');if(!value){input.value=prize;return;}values[index]=value;$('prizes').value=values.join('\n');renderPrizes();};const remove=document.createElement('button');remove.textContent=window.LuckyLanguage?.text('Remove')||'Remove';remove.className='secondary';remove.disabled=!!winner||running||spinning;remove.onclick=()=>{const values=lines('prizes');values.splice(index,1);$('prizes').value=values.join('\n');renderPrizes();refresh();};row.append(input,remove);container.append(row);});
+}
+$('prizes').oninput=renderPrizes;
+$('players').oninput=renderProfiles;
+
+$('keepWinners').onchange=()=>{
+ if(running||spinning||winner)return;
+ const names=lines('players');const won=new Set(history.map(x=>x.name));
+ $('players').value=($('keepWinners').checked?[...new Set([...names,...won])]:names.filter(name=>!won.has(name))).join('\n');
+ renderProfiles();
+};
+function winnerSVG(i,name){
+ const female=profiles[name]?.gender==='female';
+ const shirt=['#47f5e0','#ff49be','#9f8cff','#ffce5c','#46baff'][i%5];
+ return `<svg class="front-winner" viewBox="0 0 160 200" role="img" aria-label="Happy front-facing ${female?'female':'male'} winner cheering" xmlns="http://www.w3.org/2000/svg">
+ <ellipse cx="80" cy="190" rx="38" ry="5" fill="#000" opacity=".22"/>
+ ${female?'<path d="M64 39 Q46 36 47 63 L42 79 Q59 81 65 62 Z M95 39 Q113 37 114 63 L120 78 Q103 81 97 60 Z" fill="#352b28"/>':''}
+ <g class="cheer-arm cheer-left"><path d="M61 81 L39 59 L25 34" fill="none" stroke="#ddb08b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 34 L20 25 M25 31 L27 22" stroke="#ddb08b" stroke-width="6" stroke-linecap="round"/></g>
+ <g class="cheer-arm cheer-right"><path d="M99 81 L121 59 L135 34" fill="none" stroke="#ddb08b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M135 34 L140 25 M135 31 L133 22" stroke="#ddb08b" stroke-width="6" stroke-linecap="round"/></g>
+ <path d="M69 124 L65 176 M91 124 L96 176" stroke="#ddb08b" stroke-width="12" stroke-linecap="round"/>
+ <path d="M60 173 L71 173 L71 185 L53 185 Q50 180 60 177 Z M90 173 L101 173 L108 179 Q113 185 105 185 H90 Z" fill="#f4f7ff"/><path d="M53 185 H71 M90 185 H108" stroke="${shirt}" stroke-width="3"/>
+ <path d="M73 64 H87 V79 H73 Z" fill="#ddb08b"/>
+ <path d="M61 75 L72 70 Q80 78 88 70 L99 75 L104 96 L96 99 L98 125 H62 L64 99 L56 96 Z" fill="${shirt}"/>
+ <path d="M66 83 H76 V90 H66 Z" fill="#fff"/><path d="M66 84 H76 M66 87 H76 M66 89 H76" stroke="#e54c63" stroke-width=".8"/><path d="M66 83 H71 V87 H66 Z" fill="#2446a4"/>
+ <path d="M71 99 H89 V111 H71 Z" fill="#fff"/><text x="80" y="108" text-anchor="middle" font-size="8" font-weight="800" fill="#233148">${String(i+1).padStart(2,'0')}</text>
+ ${female?'<path d="M62 121 H98 L108 145 Q80 151 52 145 Z" fill="#263652"/><path d="M66 127 L62 145 M80 127 V147 M94 127 L99 145" stroke="#60718c" stroke-width="2"/>':'<path d="M62 121 H98 L101 143 H84 L80 131 L76 143 H59 Z" fill="#263652"/><path d="M63 125 L61 139 M97 125 L99 139" stroke="#fff" stroke-width="2"/>'}
+ <path d="M62 122 H98" stroke="${shirt}" stroke-width="3"/>
+ <ellipse cx="80" cy="46" rx="22" ry="27" fill="#ddb08b"/><ellipse cx="58" cy="48" rx="4" ry="7" fill="#ddb08b"/><ellipse cx="102" cy="48" rx="4" ry="7" fill="#ddb08b"/>
+ <path d="M58 43 Q52 11 79 12 Q108 12 102 43 L96 32 Q81 35 68 26 L62 44 Z" fill="#352b28"/>
+ <path d="M66 43 Q71 39 76 43 M85 43 Q90 39 95 43" fill="none" stroke="#49352d" stroke-width="2" stroke-linecap="round"/>
+ <path d="M66 49 Q71 43 76 49 M85 49 Q90 43 95 49" fill="none" stroke="#342b29" stroke-width="2.2" stroke-linecap="round"/>
+ <path d="M80 49 L78 55 H82" fill="none" stroke="#b78262" stroke-width="1.2"/>
+ <ellipse cx="66" cy="56" rx="4" ry="2" fill="#d68d7b" opacity=".65"/><ellipse cx="95" cy="56" rx="4" ry="2" fill="#d68d7b" opacity=".65"/>
+ <path d="M70 59 Q80 64 91 59 Q87 71 80 70 Q73 70 70 59 Z" fill="#8d4140"/><path d="M72 60 Q80 63 89 60 L87 64 Q80 66 74 63 Z" fill="#fff"/>
+ </svg>`;
+}
+
+// Integrating positive, alternating speeds keeps every runner moving forward.
+function raceProgress(p,index,winningIndex,earlyLeader){
+ p=Math.max(0,Math.min(1,p));
+ const cycles=index===winningIndex||index===earlyLeader?2:2+(index%3);
+ const phase=index===winningIndex?0:index===earlyLeader?Math.PI:(index*2.399963229728653+round*.73)%(2*Math.PI);
+ const omega=2*Math.PI*cycles;
+ // A minimum of 40% pace prevents near-stops, including at the finish.
+ const paced=p+.6/omega*(Math.sin(omega*p+phase)-Math.sin(phase));
+ const finish=index===winningIndex?1:.94-(index%4)*.012;
+ return p===1?finish:Math.max(0,finish*paced);
+}
+function addPlayer(){
+ if(running||spinning||winner)return;
+ const name=$('playerName').value.trim(),names=lines('players');
+ if(!name){ui('playerMessage','Enter a player name.');return;}
+ if(/[\r\n]/.test(name)||names.includes(name)){ui('playerMessage','Use a unique player name.');return;}
+ if(!$('keepWinners').checked&&history.some(x=>x.name===name)){ui('playerMessage','This player already won. Enable Winners can play again to include them.');return;}
+ profiles[name]={gender:$('playerGender').value==='female'?'female':'male'};
+ $('players').value=[...names,name].join('\n');$('playerName').value='';ui('playerMessage',name+' added. Save settings to apply.');renderProfiles();$('playerName').focus?.();
+}
+$('addPlayer').onclick=addPlayer;
+$('playerName').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();addPlayer();}};
+
+$('mute').onchange=()=>{window.LuckySound?.setMuted($('mute').checked);};
+
+
+function showPrizePopup(prize){$('prizePopupName').textContent=prize;ui('prizePopupWinner',winner+' wins');$('prizePopupClose').textContent='Back to '+gameModes[gameMode].label;$('prizePopupNext').textContent='Next '+gameModes[gameMode].label+' Round';$('prizePopup').showModal();}
+$('prizePopupClose').onclick=()=>{if(awarded)next();else{window.LuckySound?.stop();$('prizePopup').close();}};
+$('prizePopupNext').onclick=next;
+
+function renameEvent(){
+ if(running||spinning)return;
+ const name=$('editEventName').value.trim();
+ if(!name){status('Enter an event name.');return;}
+ if(Object.entries(events).some(([id,event])=>id!==activeEventId&&event.name.toLowerCase()===name.toLowerCase())){status('Another event already uses this name.');return;}
+ eventName=name;persist();renderEvents();refresh();status('Event renamed to '+name+'.');
+}
+$('renameEvent').onclick=renameEvent;
+$('editEventName').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();renameEvent();}};
+
+const dashboardEyebrow=document.querySelector?.('#dashboard .eyebrow');if(dashboardEyebrow)dashboardEyebrow.textContent='LUCKY DRAW';
+document.querySelector?.('.game-card[data-game="slots"]')?.remove();if(gameMode==='slots')gameMode='run';
+const volumeControl=document.createElement('label');volumeControl.className='sound volume-control';volumeControl.innerHTML='Volume <input id="volumeControl" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">';document.querySelector?.('.topbar nav')?.append(volumeControl);$('volumeControl')?.addEventListener?.('input',()=>window.LuckySound?.setVolume($('volumeControl').value));
+const stopButton=document.createElement('button');stopButton.id='stopGame';stopButton.className='secondary';stopButton.textContent='Stop';stopButton.disabled=true;document.querySelector?.('.topbar nav')?.append(stopButton);stopButton.onclick=stopGame;
+setInterval(()=>{stopButton.disabled=!(running||spinning);},200);
+window.LuckyLanguage?.onChange(()=>{refresh();renderProfiles();});
+if(typeof navigator!=='undefined'&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
+function runningJointPose(phase){
+ const t=((phase%1)+1)%1;
+ const interpolate=values=>{const scaled=t*4,index=Math.floor(scaled),mix=scaled-index;return values[index]+(values[(index+1)%4]-values[index])*mix;};
+ return {hip:interpolate([-36,-10,32,12]),knee:interpolate([58,6,16,110]),ankle:interpolate([-15,8,-24,-32]),arm:38*Math.cos(t*Math.PI*2),elbow:-6+18*Math.cos(t*Math.PI*2)};
+}
+function animateRunnerFeet(runner,dt,rate){
+ runner.gaitPhase+=dt*rate/.72;
+ for(const [side,offset] of [['front',0],['back',.5]]){
+  const pose=runningJointPose(runner.gaitPhase+offset),joints=runner.joints[side];
+  const rotate=(element,angle,x,y)=>{if(element){element.style.transformOrigin=x+'px '+y+'px';element.style.transform='rotate('+angle.toFixed(2)+'deg)';}};
+  rotate(joints.leg,pose.hip,50,66);rotate(joints.knee,pose.knee,50,94);rotate(joints.foot,pose.ankle,50,121);rotate(joints.arm,pose.arm,52,35);rotate(joints.elbow,pose.elbow,52,53);
+ }
+}
+
+async function importPlayerFile(file){
+ if(!file||importBusy||running||spinning||winner)return;
+ const eventId=activeEventId;importBusy=true;refresh();
+ try{
+  const imported=await window.PlayerFiles.read(file);
+  if(eventId!==activeEventId||running||spinning||winner){ui('playerMessage','Event changed. Please import again.');return;}
+  const names=lines('players'),known=new Set(names),won=new Set($('keepWinners').checked?[]:history.map(x=>x.name));let added=0,skipped=0;
+  for(const player of imported){if(known.has(player.name)||won.has(player.name)){skipped++;continue;}names.push(player.name);known.add(player.name);profiles[player.name]={gender:player.gender};added++;}
+  $('players').value=names.join('\n');renderProfiles();ui('playerMessage',added+' player(s) imported, '+skipped+' skipped. Save settings to apply.');
+ }catch(error){ui('playerMessage',error.message||'Could not import this file.');}
+ finally{importBusy=false;$('importPlayers').value='';refresh();}
+}
+async function importPrizeFile(file){
+ if(!file||running||spinning||winner)return;
+ try{
+  let rows;if(/\.xlsx$/i.test(file.name))rows=await window.PlayerFiles.xlsxRows(await file.arrayBuffer());
+  else {const text=(await file.text()).replace(/^\ufeff/,'');for(const delimiter of [',',';','\t']){try{const candidate=window.PlayerFiles.csvRows(text,delimiter);if(candidate.length){rows=candidate;break;}}catch{}}}
+  if(!rows?.length)throw Error('The file is empty.');
+  const first=rows.findIndex(row=>row.some(x=>String(x??'').trim()));if(first<0)throw Error('The file is empty.');
+  const header=rows[first].map(x=>String(x??'').trim().toLowerCase()),column=header.findIndex(x=>['prize','prize name','name','item','reward',' hadiah'].includes(x));
+  const start=column>=0?first+1:first;const values=lines('prizes');let added=0,skipped=0;
+  for(let i=start;i<rows.length;i++){const value=String(rows[i][column>=0?column:0]??'').trim();if(!value){continue;}values.push(value);added++;}
+  $('prizes').value=values.join('\n');renderPrizes();ui('prizeMessage',added+' prize(s) imported, '+skipped+' skipped. Save settings to apply.');
+ }catch(error){ui('prizeMessage',error.message||'Could not import this file.');}
+ finally{$('importPrizes').value='';}
+}
+function downloadPlayerCSV(template=false){
+ const quote=value=>'"'+String(/^[=+@\-\t\r]/.test(value)?"'"+value:value).replaceAll('"','""')+'"';
+ const rows=template?[['Ali','M'],['Siti','F']]:lines('players').map(name=>[name,profiles[name]?.gender==='female'?'F':'M']);
+ const blob=new Blob(['\ufeffName,Sex\r\n'+rows.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=template?'player-template.csv':'event-players.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('importPlayers').onchange=()=>importPlayerFile($('importPlayers').files?.[0]);
+$('exportPlayers').onclick=()=>downloadPlayerCSV();$('playerTemplate').onclick=()=>downloadPlayerCSV(true);
