@@ -7,6 +7,11 @@ let events=Object.create(null),activeEventId='main',eventName='Main Event',baseP
 let countdownTimer=null; let selectedPrize=null; let activeScreen='dashboard'; let winnerIndex=0;
 let players=[], prizes=[], history=[], winner=null, running=false, spinning=false, wheelAngle=0, raf=0, round=0, awarded=false;
 let gameMode='run',playerWheelAngle=0;
+let availability={licensed:false,until:''};
+let visualTheme='neon';
+function applyVisualTheme(){document.documentElement.classList.toggle('theme-christmas',visualTheme==='christmas');}
+function loadVisualTheme(){try{visualTheme=localStorage.getItem('eaLuckyDrawTheme')==='christmas'?'christmas':'neon';}catch{}applyVisualTheme();}
+loadVisualTheme();
 const gameModes={
  run:{label:'Lucky Run',brand:' / LUCKY RUN',heading:'LUCKY RUN<span>DRAW</span>',intro:'One race. One winner. Your moment in the spotlight.',start:'Start Race'},
  name:{label:'Lucky Name',brand:' / LUCKY NAME',heading:'LUCKY NAME<span>DRAW</span>',intro:'Watch the names fly, slow down, and stop at one lucky winner.',start:'Spin Names'},
@@ -24,6 +29,9 @@ const gameModes={
 };
 function ui(id,msg){if(window.LuckyLanguage)window.LuckyLanguage.set(id,msg);else $(id).textContent=msg;}
 const status=msg=>ui('status',msg);
+function todayLocal(){const now=new Date(),offset=now.getTimezoneOffset()*60000;return new Date(now-offset).toISOString().slice(0,10);}
+function availabilityState(){const today=todayLocal();if(!availability.licensed)return {open:false,message:'License required. Open Admin and enter the license code.'};if(availability.until&&today>availability.until)return {open:false,message:'This license expired on '+availability.until+'.'};return {open:true,message:availability.until?'License is available until '+availability.until+'.':'License is active with no expiry date.'};}
+function loadAvailability(){try{const saved=JSON.parse(localStorage.getItem('eaLuckyDrawAvailability'));if(saved&&typeof saved==='object'){availability.licensed=saved.licensed===true;availability.until=typeof saved.until==='string'?saved.until:'';if(availability.licensed&&availability.until&&todayLocal()>availability.until){availability.licensed=false;localStorage.setItem('eaLuckyDrawAvailability',JSON.stringify(availability));}}}catch{}}
 function lines(id){const values=$(id).value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);return id==='prizes'?values:[...new Set(values)];}
 function snapshot(){return {name:eventName,players,prizes,history,profiles,basePlayers,basePrizes,gameArchives,removeWinners,round,winner,winnerIndex,awarded,selectedPrize,gameMode,manual:$('manual').checked};}
 function persist(){events[activeEventId]=snapshot();try{localStorage.setItem('luckyRunDraw',JSON.stringify({version:2,activeEventId,events}));}catch{status('Browser storage unavailable. Keep this page open and export your winners.');}}
@@ -44,7 +52,8 @@ function save(){
 }
 function runnerSVG(i,name=winner){
  const female=profiles[name]?.gender==='female';
- const shirt=['#47f5e0','#ff49be','#9f8cff','#ffce5c','#46baff'][i%5];
+ const festive=visualTheme==='christmas';
+ const shirt=(festive?['#c51f35','#157347','#d83b46','#208a5b','#b71c2b']:['#47f5e0','#ff49be','#9f8cff','#ffce5c','#46baff'])[i%5];
  const id='athlete-'+(++svgSerial);
  const leg=side=>`<g class="${side}-leg leg-swing">
   <path d="M50 66 Q47 79 50 94" fill="none" stroke="url(#${id}-skin)" stroke-width="9" stroke-linecap="round"/>
@@ -64,7 +73,7 @@ function runnerSVG(i,name=winner){
  <g class="torso"><path d="M48 29 L51 23 L57 24 L56 33" fill="url(#${id}-skin)"/>
  <path d="${female?'M46 29 Q53 25 58 31 L60 42 L57 52 L61 62 L40 62 L44 49 L42 36 Z':'M43 30 Q51 24 60 30 L64 42 L61 62 L39 62 L40 43 Z'}" fill="url(#${id}-jersey)"/>
  <path d="M44 34 L44 53 M59 35 L58 53" stroke="#ffffff66" stroke-width="1.3"/>
- <path d="M44 34 H52 V40 H44 Z" fill="#fff"/><path d="M44 35 H52 M44 37 H52 M44 39 H52" stroke="#e54c63" stroke-width=".7"/><path d="M44 34 H48 V37 H44 Z" fill="#2446a4"/>
+ ${festive?'<path d="M43 34 Q51 39 59 34" fill="none" stroke="#fff8e7" stroke-width="2.8"/><circle cx="51" cy="42" r="2" fill="#f5cf55"/>':'<path d="M44 34 H52 V40 H44 Z" fill="#fff"/><path d="M44 35 H52 M44 37 H52 M44 39 H52" stroke="#e54c63" stroke-width=".7"/><path d="M44 34 H48 V37 H44 Z" fill="#2446a4"/>'}
  <path d="M44 44 H56 V53 H44 Z" fill="#f4f7ff" opacity=".95"/><text x="50" y="50.8" font-size="5.5" font-weight="800" text-anchor="middle" fill="#233148">${String(i+1).padStart(2,'0')}</text>
  </g>
  ${female?'<g class="running-skirt"><path d="M40 59 L60 59 L68 78 Q52 83 33 77 Z" fill="#263652"/><path d="M40 61 L60 61" stroke="'+shirt+'" stroke-width="2.5"/><path d="M43 65 L39 77 M50 65 L50 79 M57 65 L62 78" stroke="#60718c" stroke-width="1.3"/><path d="M35 77 Q51 82 67 78" fill="none" stroke="'+shirt+'" stroke-width="1.5"/></g>':'<g class="running-shorts"><path d="M40 59 H60 L65 77 L53 81 L50 70 L47 81 L35 77 Z" fill="#263652"/><path d="M40 61 H60" stroke="'+shirt+'" stroke-width="2.5"/><path d="M39 65 L36 76 M60 65 L63 76" stroke="#fff" stroke-width="1.7"/><path d="M50 65 V70" stroke="#101a2c" stroke-width="1.2"/></g>'}
@@ -111,7 +120,7 @@ function themedDraw(){
  const interval=setInterval(()=>{if(active>=0)tiles[active]?.classList.remove('active');active=(tick*7+Math.floor(tick/3))%tiles.length;tiles[active]?.classList.add('active');window.LuckySound?.wheelTick();if(gameMode==='elimination'&&tick>3&&tick%2===0){const remaining=tiles.filter((tile,i)=>i===chosen||!tile.classList.contains('out'));const target=remaining.find(tile=>Number(tile.dataset.index)!==chosen);target?.classList.add('out');}if(gameMode==='doors'&&tick%3===0)tiles.forEach((tile,i)=>tile.classList.toggle('ajar',(i+tick)%3===0));tick++;},120);
  setTimeout(()=>{clearInterval(interval);window.LuckySound?.stop();window.LuckySound?.announceWinner();finishThemedDraw(names,chosen,mode,stage,tiles);},5200);
 }
-function startGame(){if(gameMode==='name')luckyName();else if(gameMode==='wheel')luckyWheel();else if(gameMode==='run')race();else if(gameMode==='elimination')eliminationDraw();else themedDraw();}
+function startGame(){const access=availabilityState();if(!access.open){status(access.message);return;}if(gameMode==='name')luckyName();else if(gameMode==='wheel')luckyWheel();else if(gameMode==='run')race();else if(gameMode==='elimination')eliminationDraw();else themedDraw();}
 const colors=['#f97373','#fbbf24','#38bdf8','#a78bfa','#34d399','#fb7185','#60a5fa','#f59e0b'];
 function drawWheel(){
  const ctx=$('wheel').getContext('2d'),n=prizes.length;if(!n)return;
@@ -231,8 +240,10 @@ $('keepWinners').onchange=()=>{
 };
 function winnerSVG(i,name){
  const female=profiles[name]?.gender==='female';
- const shirt=['#47f5e0','#ff49be','#9f8cff','#ffce5c','#46baff'][i%5];
- return `<svg class="front-winner" viewBox="0 0 160 200" role="img" aria-label="Happy front-facing ${female?'female':'male'} winner cheering" xmlns="http://www.w3.org/2000/svg">
+ const christmas=visualTheme==='christmas';
+ const palettes=christmas?[['#c51f35','#6f1020','#fff4df'],['#157347','#0b4329','#f4d35e'],['#d83b46','#7d1721','#fff4df'],['#208a5b','#0e5135','#f4d35e'],['#b71c2b','#650c17','#fff4df']]:[['#e76f9a','#8f294f','#f8c8d8'],['#6c8fe8','#294b9b','#cad8ff'],['#8c6bd8','#4d328f','#ded1ff'],['#2eaa8b','#176653','#bcebdd'],['#df8b45','#8d481f','#ffe0bd']];
+ const [shirt,dark,accent]=palettes[i%palettes.length];
+ return `<svg class="front-winner casual-winner" viewBox="0 0 160 200" role="img" aria-label="Happy front-facing ${female?'female':'male'} winner cheering in elegant casual attire" xmlns="http://www.w3.org/2000/svg">
  <ellipse cx="80" cy="190" rx="38" ry="5" fill="#000" opacity=".22"/>
  ${female?'<path d="M64 39 Q46 36 47 63 L42 79 Q59 81 65 62 Z M95 39 Q113 37 114 63 L120 78 Q103 81 97 60 Z" fill="#352b28"/>':''}
  <g class="cheer-arm cheer-left"><path d="M61 81 L39 59 L25 34" fill="none" stroke="#ddb08b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 34 L20 25 M25 31 L27 22" stroke="#ddb08b" stroke-width="6" stroke-linecap="round"/></g>
@@ -241,12 +252,10 @@ function winnerSVG(i,name){
  <path d="M60 173 L71 173 L71 185 L53 185 Q50 180 60 177 Z M90 173 L101 173 L108 179 Q113 185 105 185 H90 Z" fill="#f4f7ff"/><path d="M53 185 H71 M90 185 H108" stroke="${shirt}" stroke-width="3"/>
  <path d="M73 64 H87 V79 H73 Z" fill="#ddb08b"/>
  <path d="M61 75 L72 70 Q80 78 88 70 L99 75 L104 96 L96 99 L98 125 H62 L64 99 L56 96 Z" fill="${shirt}"/>
- <path d="M66 83 H76 V90 H66 Z" fill="#fff"/><path d="M66 84 H76 M66 87 H76 M66 89 H76" stroke="#e54c63" stroke-width=".8"/><path d="M66 83 H71 V87 H66 Z" fill="#2446a4"/>
- <path d="M71 99 H89 V111 H71 Z" fill="#fff"/><text x="80" y="108" text-anchor="middle" font-size="8" font-weight="800" fill="#233148">${String(i+1).padStart(2,'0')}</text>
- ${female?'<path d="M62 121 H98 L108 145 Q80 151 52 145 Z" fill="#263652"/><path d="M66 127 L62 145 M80 127 V147 M94 127 L99 145" stroke="#60718c" stroke-width="2"/>':'<path d="M62 121 H98 L101 143 H84 L80 131 L76 143 H59 Z" fill="#263652"/><path d="M63 125 L61 139 M97 125 L99 139" stroke="#fff" stroke-width="2"/>'}
- <path d="M62 122 H98" stroke="${shirt}" stroke-width="3"/>
+ ${female?`<path d="M62 112 H98 L111 151 Q81 160 49 151 Z" fill="${shirt}"/><path d="M63 114 H97" stroke="${dark}" stroke-width="4"/><path d="M53 149 Q80 158 107 149" fill="none" stroke="${accent}" stroke-width="3"/><path d="M58 124 Q80 133 103 124" fill="none" stroke="#ffffff55" stroke-width="2"/>`:`<path d="M61 116 Q80 112 99 116 L97 132 H63 Z" fill="${dark}"/><path d="M63 128 H80 L76 176 H59 L62 145 Z" fill="${dark}"/><path d="M80 128 H97 L101 176 H84 Z" fill="${dark}"/><path d="M65 132 L62 171 M95 132 L98 171" stroke="#ffffff35" stroke-width="2"/><path d="M62 116 Q80 120 98 116" fill="none" stroke="${accent}" stroke-width="3"/>`}
  <ellipse cx="80" cy="46" rx="22" ry="27" fill="#ddb08b"/><ellipse cx="58" cy="48" rx="4" ry="7" fill="#ddb08b"/><ellipse cx="102" cy="48" rx="4" ry="7" fill="#ddb08b"/>
  <path d="M58 43 Q52 11 79 12 Q108 12 102 43 L96 32 Q81 35 68 26 L62 44 Z" fill="#352b28"/>
+ ${christmas?'<path d="M56 28 Q59 4 82 5 Q105 6 118 24 Q107 20 99 25 Q82 16 60 31 Z" fill="#c51f35"/><path d="M58 27 Q80 21 101 27" fill="none" stroke="#fff8e7" stroke-width="7" stroke-linecap="round"/><circle cx="118" cy="24" r="7" fill="#fff8e7"/>':''}
  <path d="M66 43 Q71 39 76 43 M85 43 Q90 39 95 43" fill="none" stroke="#49352d" stroke-width="2" stroke-linecap="round"/>
  <path d="M66 49 Q71 43 76 49 M85 49 Q90 43 95 49" fill="none" stroke="#342b29" stroke-width="2.2" stroke-linecap="round"/>
  <path d="M80 49 L78 55 H82" fill="none" stroke="#b78262" stroke-width="1.2"/>
@@ -281,7 +290,7 @@ $('playerName').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault()
 $('mute').onchange=()=>{window.LuckySound?.setMuted($('mute').checked);};
 
 
-function showPrizePopup(prize){$('prizePopupName').textContent=prize;ui('prizePopupWinner',winner+' wins');$('prizePopupClose').textContent='Back to '+gameModes[gameMode].label;$('prizePopupNext').textContent='Next '+gameModes[gameMode].label+' Round';$('prizePopup').showModal();}
+function showPrizePopup(prize){$('prizePopupName').textContent=prize;ui('prizePopupWinner',winner+' wins');$('prizePopupClose').textContent='Back to '+gameModes[gameMode].label;$('prizePopupNext').textContent='Next '+gameModes[gameMode].label+' Round';if(document.fullscreenElement)$('prizePopup').show();else $('prizePopup').showModal();}
 $('prizePopupClose').onclick=()=>{if(awarded)next();else{window.LuckySound?.stop();$('prizePopup').close();}};
 $('prizePopupNext').onclick=next;
 
@@ -297,9 +306,23 @@ $('editEventName').onkeydown=event=>{if(event.key==='Enter'){event.preventDefaul
 
 const dashboardEyebrow=document.querySelector?.('#dashboard .eyebrow');if(dashboardEyebrow)dashboardEyebrow.textContent='LUCKY DRAW';
 document.querySelector?.('.game-card[data-game="slots"]')?.remove();if(gameMode==='slots')gameMode='run';
+const themeLabel=document.createElement('label');themeLabel.className='theme-control';themeLabel.textContent='Theme';const themeSelect=document.createElement('select');themeSelect.id='themeSelect';[['neon','Neon'],['christmas','Christmas']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;themeSelect.append(option);});themeSelect.value=visualTheme;themeLabel.append(themeSelect);document.querySelector?.('.language-controls')?.append(themeLabel);themeSelect.onchange=()=>{visualTheme=themeSelect.value==='christmas'?'christmas':'neon';try{localStorage.setItem('eaLuckyDrawTheme',visualTheme);}catch{}applyVisualTheme();if(winner)showWinner();status((visualTheme==='christmas'?'Christmas':'Neon')+' theme applied.');};
 const volumeControl=document.createElement('label');volumeControl.className='sound volume-control';volumeControl.innerHTML='Volume <input id="volumeControl" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">';document.querySelector?.('.topbar nav')?.append(volumeControl);$('volumeControl')?.addEventListener?.('input',()=>window.LuckySound?.setVolume($('volumeControl').value));
 const stopButton=document.createElement('button');stopButton.id='stopGame';stopButton.className='secondary';stopButton.textContent='Stop';stopButton.disabled=true;document.querySelector?.('.topbar nav')?.append(stopButton);stopButton.onclick=stopGame;
-setInterval(()=>{stopButton.disabled=!(running||spinning);},200);
+const exitFullscreenButton=document.createElement('button');exitFullscreenButton.id='exitFullscreen';exitFullscreenButton.className='secondary';exitFullscreenButton.textContent='×';exitFullscreenButton.setAttribute('aria-label','Exit fullscreen');exitFullscreenButton.title='Exit fullscreen';document.querySelector?.('.topbar nav')?.append(exitFullscreenButton);exitFullscreenButton.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();}catch{}};
+const presentationTopbar=document.querySelector?.('.topbar');document.addEventListener?.('fullscreenchange',()=>{if(!presentationTopbar)return;if(document.fullscreenElement)document.body.append(presentationTopbar);else document.querySelector?.('main.app')?.prepend(presentationTopbar);});
+loadAvailability();
+const adminButton=document.createElement('button');adminButton.id='adminOpen';adminButton.className='secondary';adminButton.textContent='Admin';if($('settingsOpen').insertAdjacentElement)$('settingsOpen').insertAdjacentElement('afterend',adminButton);else document.querySelector?.('.topbar nav')?.append(adminButton);
+const adminDialog=document.createElement('dialog');adminDialog.id='admin';adminDialog.className='admin-dialog';
+const adminHeading=document.createElement('div');adminHeading.className='settings-heading';const adminTitle=document.createElement('h2');adminTitle.textContent='License & Availability';const adminClose=document.createElement('button');adminClose.className='secondary';adminClose.textContent='✕';adminClose.setAttribute('aria-label','Close admin');adminHeading.append(adminTitle,adminClose);
+const adminLogin=document.createElement('section');adminLogin.className='admin-login';const licenseLabel=document.createElement('label');licenseLabel.textContent='License code';const licenseInput=document.createElement('input');licenseInput.type='password';licenseInput.placeholder='Enter license code';licenseInput.autocomplete='off';licenseLabel.append(licenseInput);const licenseUnlock=document.createElement('button');licenseUnlock.className='primary';licenseUnlock.textContent='Unlock Admin';const licenseMessage=document.createElement('p');licenseMessage.className='hint';adminLogin.append(licenseLabel,licenseUnlock,licenseMessage);
+const adminControls=document.createElement('section');adminControls.className='admin-controls hidden';const availabilityHint=document.createElement('p');availabilityHint.className='hint';availabilityHint.textContent='Choose the final date when this lucky draw may be used. Leave it empty for no expiry.';const untilLabel=document.createElement('label');untilLabel.textContent='Available until';const untilInput=document.createElement('input');untilInput.type='date';untilLabel.append(untilInput);const saveAvailability=document.createElement('button');saveAvailability.className='primary';saveAvailability.textContent='Save End Date';const availabilityMessage=document.createElement('p');availabilityMessage.className='hint';adminControls.append(availabilityHint,untilLabel,saveAvailability,availabilityMessage);adminDialog.append(adminHeading,adminLogin,adminControls);document.querySelector?.('main')?.append(adminDialog);
+adminButton.onclick=()=>{licenseInput.value='';licenseMessage.textContent='';adminLogin.classList.remove('hidden');adminControls.classList.add('hidden');adminDialog.showModal();licenseInput.focus?.();};adminClose.onclick=()=>adminDialog.close();
+function unlockAdmin(){if(licenseInput.value!=='Eileen6174'){licenseMessage.textContent='Invalid license code.';licenseInput.select?.();return;}if(availability.until&&todayLocal()>availability.until)availability.until='';availability.licensed=true;try{localStorage.setItem('eaLuckyDrawAvailability',JSON.stringify(availability));}catch{}untilInput.value=availability.until;adminLogin.classList.add('hidden');adminControls.classList.remove('hidden');availabilityMessage.textContent=availabilityState().message;refresh();updateGameUI();}
+licenseUnlock.onclick=unlockAdmin;licenseInput.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();unlockAdmin();}};
+saveAvailability.onclick=()=>{availability={licensed:true,until:untilInput.value};try{localStorage.setItem('eaLuckyDrawAvailability',JSON.stringify(availability));}catch{}const access=availabilityState();availabilityMessage.textContent='Saved. '+access.message;refresh();updateGameUI();status(access.message);};
+const licenseMemo=document.createElement('p');licenseMemo.id='licenseMemo';licenseMemo.className='hint';const gameIntro=$('gameIntro');if(gameIntro.insertAdjacentElement)gameIntro.insertAdjacentElement('afterend',licenseMemo);else $('dashboard').append(licenseMemo);
+setInterval(()=>{stopButton.disabled=!(running||spinning);const access=availabilityState();licenseMemo.textContent=access.open?'✓ License activated. '+access.message:'⚠ License must be activated before you can play. '+access.message;if(!access.open&&!running&&!spinning)$('start').disabled=true;},200);
 window.LuckyLanguage?.onChange(()=>{refresh();renderProfiles();});
 if(typeof navigator!=='undefined'&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 

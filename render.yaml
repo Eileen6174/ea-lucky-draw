@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ea-lucky-draw-online
+    runtime: static
+    buildCommand: echo "Static EA Lucky Draw build"
+    staticPublishPath: .
+    autoDeployTrigger: commit
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()

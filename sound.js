@@ -163,6 +163,13 @@ window.LuckySound = (() => {
   function wheel(){
     stop(true);mode='wheel';lastTick=-1;
     if(muted)return;
+    // Keep an audible spinning bed even when the MP3 cannot be decoded or the
+    // app is opened before that file has finished loading. The regular segment
+    // ticks are layered over this low mechanical whirr.
+    if(context){
+      noise(8,0,.13,720,'bandpass');
+      note(92,8,0,.055,'sawtooth',68);
+    }
     if(wheelClip&&!wheelClipFailed){
       try { wheelClip.currentTime=0; wheelClip.muted=false; const playback=wheelClip.play(); if(playback?.catch)playback.catch(()=>{wheelClipFailed=true;}); }
       catch { wheelClipFailed=true; }
