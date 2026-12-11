@@ -38,11 +38,17 @@
   }
 
   async function loadCloudState() {
-    const rows = await request('/rest/v1/lucky_draw_public_state?id=eq.global&select=data&limit=1', {
+    const local = collectStorage();
+    const rows = await request('/rest/v1/lucky_draw_public_state?id=eq.global&select=data,updated_at&limit=1', {
       headers: {Accept: 'application/json'}
     });
-    const remote = rows?.[0]?.data;
-    if (remote && Object.keys(remote).length) applyStorage(remote);
+    const row = rows?.[0];
+    const remote = row?.data;
+    let localUpdated = 0;
+    try { localUpdated = Date.parse(JSON.parse(local.luckyRunDraw || '{}').updatedAt || '') || 0; } catch {}
+    const remoteUpdated = Date.parse(row?.updated_at || '') || 0;
+    if (local.luckyRunDraw && localUpdated > remoteUpdated) await saveCloudState(true);
+    else if (remote && Object.keys(remote).length) applyStorage(remote);
     else await saveCloudState(true);
     lastSnapshot = JSON.stringify(collectStorage());
   }

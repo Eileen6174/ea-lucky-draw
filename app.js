@@ -34,21 +34,25 @@ function availabilityState(){const today=todayLocal();if(!availability.licensed)
 function loadAvailability(){try{const saved=JSON.parse(localStorage.getItem('eaLuckyDrawAvailability'));if(saved&&typeof saved==='object'){availability.licensed=saved.licensed===true;availability.until=typeof saved.until==='string'?saved.until:'';if(availability.licensed&&availability.until&&todayLocal()>availability.until){availability.licensed=false;localStorage.setItem('eaLuckyDrawAvailability',JSON.stringify(availability));}}}catch{}}
 function lines(id){const values=$(id).value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);return id==='prizes'?values:[...new Set(values)];}
 function snapshot(){return {name:eventName,players,prizes,history,profiles,basePlayers,basePrizes,gameArchives,removeWinners,round,winner,winnerIndex,awarded,selectedPrize,gameMode,manual:$('manual').checked};}
-function persist(){events[activeEventId]=snapshot();try{localStorage.setItem('luckyRunDraw',JSON.stringify({version:2,activeEventId,events}));}catch{status('Browser storage unavailable. Keep this page open and export your winners.');}}
+function persist(){events[activeEventId]=snapshot();try{localStorage.setItem('luckyRunDraw',JSON.stringify({version:2,activeEventId,events,updatedAt:new Date().toISOString()}));}catch{status('Browser storage unavailable. Keep this page open and export your winners.');}}
 
 function eligiblePlayers(){return players.filter(name=>profiles[name]?.play!==false);}
 function updateGameUI(){const mode=gameModes[gameMode],open=$('gameTypeOpen'),label=$('gameTypeLabel'),brand=$('brandMode'),heading=$('gameHeading'),intro=$('gameIntro'),start=$('start');if(open)open.disabled=running||spinning||!!winner;if(label)label.textContent=mode.label;if(brand)brand.textContent=mode.brand;if(heading)heading.innerHTML=mode.heading;if(intro)intro.textContent=mode.intro;if(start?.firstElementChild)start.firstElementChild.textContent=mode.start+' ';document.querySelectorAll?.('.game-card').forEach(card=>card.classList.toggle('selected',card.dataset.game===gameMode));}
 function refresh(){ $('importPlayers').disabled=importBusy||running||spinning||!!winner; $('eventTitle').textContent=eventName;['eventSelect','newEventName','createEvent','editEventName','renameEvent'].forEach(id=>$(id).disabled=running||spinning); $('playerTotal').textContent=eligiblePlayers().length;$('prizeTotal').textContent=prizes.length;$('roundTotal').textContent=String(round+1).padStart(2,'0');$('settingsOpen').disabled=running||spinning;  ui('count',`${players.length} registered player(s), ${prizes.length} prize(s) remaining.`);$('start').disabled=running||spinning||!!winner||eligiblePlayers().length<1||!prizes.length;$('next').disabled=running||spinning||!winner||!awarded;$('save').disabled=running||spinning||!!winner; ['players','prizes','manual','selectPrize','keepWinners','playerName','playerGender','addPlayer'].forEach(id=>$(id).disabled=running||spinning||!!winner);$('spin').disabled=spinning||!winner||awarded||!prizes.length; $('prizeChoice').classList.toggle('hidden',!$('manual').checked||!prizes.length);const previousPrize=$('selectPrize').value; $('selectPrize').replaceChildren(...prizes.map((p,i)=>{let o=document.createElement('option');o.value=i;o.textContent=p;return o}));if([...$('selectPrize').options].some(o=>o.value===previousPrize))$('selectPrize').value=previousPrize; const h=$('history');h.replaceChildren();if(!history.length){let li=document.createElement('li');li.textContent=window.LuckyLanguage?.text('No winners yet.')||'No winners yet.';h.append(li);}history.forEach(x=>{let li=document.createElement('li');li.textContent=window.LuckyLanguage?.text(`Round ${x.round}: ${x.name} — ${x.prize}`)||`Round ${x.round}: ${x.name} — ${x.prize}`;h.append(li)});gameArchives.forEach((game,i)=>(game.history||[]).forEach(x=>{const li=document.createElement('li');const message='Previous game '+(i+1)+' / Round '+x.round+': '+x.name+' ? '+x.prize;li.textContent=window.LuckyLanguage?.text(message)||message;h.append(li);}));}
-function save(){
- if(running||spinning||winner)return;
+function commitListEdits(){
  removeWinners=!$('keepWinners').checked;
  const won=new Set(removeWinners?history.map(x=>x.name):[]);
  players=lines('players').filter(n=>!won.has(n));prizes=lines('prizes');players.forEach((name,i)=>{if(!profiles[name])profiles[name]={gender:'male'};});
  basePlayers=[...new Set([...players,...history.map(x=>x.name)])];basePrizes=[...new Set([...prizes,...history.map(x=>x.prize)])];
  $('players').value=players.join('\n');$('prizes').value=prizes.join('\n');
+ persist();
+}
+function save(){
+ if(running||spinning||winner)return;
+ commitListEdits();
  $('track').replaceChildren();
  status(players.length&&prizes.length?'Saved. Ready to race!':'Add at least 1 eligible player and 1 prize.');
- persist();refresh();$('settings').close();
+ refresh();$('settings').close();
 }
 function runnerSVG(i,name=winner){
  const female=profiles[name]?.gender==='female';
@@ -348,7 +352,7 @@ async function importPlayerFile(file){
   if(eventId!==activeEventId||running||spinning||winner){ui('playerMessage','Event changed. Please import again.');return;}
   const names=lines('players'),known=new Set(names),won=new Set($('keepWinners').checked?[]:history.map(x=>x.name));let added=0,skipped=0;
   for(const player of imported){if(known.has(player.name)||won.has(player.name)){skipped++;continue;}names.push(player.name);known.add(player.name);profiles[player.name]={gender:player.gender};added++;}
-  $('players').value=names.join('\n');renderProfiles();ui('playerMessage',added+' player(s) imported, '+skipped+' skipped. Save settings to apply.');
+  $('players').value=names.join('\n');commitListEdits();renderProfiles();refresh();ui('playerMessage',added+' player(s) imported, '+skipped+' skipped. Saved automatically.');
  }catch(error){ui('playerMessage',error.message||'Could not import this file.');}
  finally{importBusy=false;$('importPlayers').value='';refresh();}
 }
@@ -362,7 +366,7 @@ async function importPrizeFile(file){
   const header=rows[first].map(x=>String(x??'').trim().toLowerCase()),column=header.findIndex(x=>['prize','prize name','name','item','reward',' hadiah'].includes(x));
   const start=column>=0?first+1:first;const values=lines('prizes');let added=0,skipped=0;
   for(let i=start;i<rows.length;i++){const value=String(rows[i][column>=0?column:0]??'').trim();if(!value){continue;}values.push(value);added++;}
-  $('prizes').value=values.join('\n');renderPrizes();ui('prizeMessage',added+' prize(s) imported, '+skipped+' skipped. Save settings to apply.');
+  $('prizes').value=values.join('\n');commitListEdits();renderPrizes();refresh();ui('prizeMessage',added+' prize(s) imported, '+skipped+' skipped. Saved automatically.');
  }catch(error){ui('prizeMessage',error.message||'Could not import this file.');}
  finally{$('importPrizes').value='';}
 }
