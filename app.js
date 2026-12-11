@@ -34,7 +34,7 @@ function availabilityState(){const today=todayLocal();if(!availability.licensed)
 function loadAvailability(){try{const saved=JSON.parse(localStorage.getItem('eaLuckyDrawAvailability'));if(saved&&typeof saved==='object'){availability.licensed=saved.licensed===true;availability.until=typeof saved.until==='string'?saved.until:'';if(availability.licensed&&availability.until&&todayLocal()>availability.until){availability.licensed=false;localStorage.setItem('eaLuckyDrawAvailability',JSON.stringify(availability));}}}catch{}}
 function lines(id){const values=$(id).value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);return id==='prizes'?values:[...new Set(values)];}
 function snapshot(){return {name:eventName,players,prizes,history,profiles,basePlayers,basePrizes,gameArchives,removeWinners,round,winner,winnerIndex,awarded,selectedPrize,gameMode,manual:$('manual').checked};}
-function persist(){events[activeEventId]=snapshot();try{localStorage.setItem('luckyRunDraw',JSON.stringify({version:2,activeEventId,events,updatedAt:new Date().toISOString()}));}catch{status('Browser storage unavailable. Keep this page open and export your winners.');}}
+function persist(){events[activeEventId]=snapshot();try{localStorage.setItem('luckyRunDraw',JSON.stringify({version:2,activeEventId,events,updatedAt:new Date().toISOString()}));window.LuckyCloudSave?.();}catch{status('Browser storage unavailable. Keep this page open and export your winners.');}}
 
 function eligiblePlayers(){return players.filter(name=>profiles[name]?.play!==false);}
 function updateGameUI(){const mode=gameModes[gameMode],open=$('gameTypeOpen'),label=$('gameTypeLabel'),brand=$('brandMode'),heading=$('gameHeading'),intro=$('gameIntro'),start=$('start');if(open)open.disabled=running||spinning||!!winner;if(label)label.textContent=mode.label;if(brand)brand.textContent=mode.brand;if(heading)heading.innerHTML=mode.heading;if(intro)intro.textContent=mode.intro;if(start?.firstElementChild)start.firstElementChild.textContent=mode.start+' ';document.querySelectorAll?.('.game-card').forEach(card=>card.classList.toggle('selected',card.dataset.game===gameMode));}
@@ -204,12 +204,12 @@ function renderProfiles(){
  lines('players').filter(name=>!won.has(name)).forEach((name,i)=>{
   if(!profiles[name])profiles[name]={gender:'male'};
   const row=document.createElement('div');row.className='profile-row';
-  const label=document.createElement('input');label.type='text';label.value=name;label.setAttribute('aria-label','Edit player '+name);label.disabled=!!winner||running||spinning;label.onchange=()=>{const renamed=label.value.trim();const names=lines('players');if(!renamed||names.some(n=>n===renamed&&n!==name)){label.value=name;return;}profiles[renamed]={...profiles[name]};$('players').value=names.map(n=>n===name?renamed:n).join('\n');renderProfiles();};
+  const label=document.createElement('input');label.type='text';label.value=name;label.setAttribute('aria-label','Edit player '+name);label.disabled=!!winner||running||spinning;label.onchange=()=>{const renamed=label.value.trim();const names=lines('players');if(!renamed||names.some(n=>n===renamed&&n!==name)){label.value=name;return;}profiles[renamed]={...profiles[name]};delete profiles[name];$('players').value=names.map(n=>n===name?renamed:n).join('\n');commitListEdits();renderProfiles();refresh();ui('playerMessage',renamed+' saved online.');};
   const gender=document.createElement('select');gender.setAttribute('aria-label',name+' player gender');
   ['male','female'].forEach(value=>{const option=document.createElement('option');option.value=value;option.textContent=value==='male'?'M':'F';gender.append(option);});gender.value=profiles[name].gender;
   gender.disabled=!!winner||running||spinning;
-  gender.onchange=()=>{profiles[name].gender=gender.value;};
-  const remove=document.createElement('button');remove.textContent=window.LuckyLanguage?.text('Remove')||'Remove';remove.className='secondary';remove.disabled=!!winner||running||spinning;remove.onclick=()=>{$('players').value=lines('players').filter(n=>n!==name).join('\n');renderProfiles();};const playLabel=document.createElement('label');playLabel.className='play-choice';const play=document.createElement('input');play.type='checkbox';play.checked=profiles[name].play!==false;play.disabled=!!winner||running||spinning;play.setAttribute('aria-label','Include '+name+' in this round');play.onchange=()=>{profiles[name].play=play.checked;};const playText=document.createElement('span');playText.textContent=window.LuckyLanguage?.text('Play')||'Play';playLabel.append(play,playText);row.append(label,gender,remove,playLabel);container.append(row);
+  gender.onchange=()=>{profiles[name].gender=gender.value;persist();ui('playerMessage',name+' saved online.');};
+  const remove=document.createElement('button');remove.textContent=window.LuckyLanguage?.text('Remove')||'Remove';remove.className='secondary';remove.disabled=!!winner||running||spinning;remove.onclick=()=>{$('players').value=lines('players').filter(n=>n!==name).join('\n');delete profiles[name];commitListEdits();renderProfiles();refresh();ui('playerMessage',name+' removed and saved online.');};const playLabel=document.createElement('label');playLabel.className='play-choice';const play=document.createElement('input');play.type='checkbox';play.checked=profiles[name].play!==false;play.disabled=!!winner||running||spinning;play.setAttribute('aria-label','Include '+name+' in this round');play.onchange=()=>{profiles[name].play=play.checked;persist();refresh();ui('playerMessage',name+' saved online.');};const playText=document.createElement('span');playText.textContent=window.LuckyLanguage?.text('Play')||'Play';playLabel.append(play,playText);row.append(label,gender,remove,playLabel);container.append(row);
  });
 }
 
@@ -286,7 +286,7 @@ function addPlayer(){
  if(/[\r\n]/.test(name)||names.includes(name)){ui('playerMessage','Use a unique player name.');return;}
  if(!$('keepWinners').checked&&history.some(x=>x.name===name)){ui('playerMessage','This player already won. Enable Winners can play again to include them.');return;}
  profiles[name]={gender:$('playerGender').value==='female'?'female':'male'};
- $('players').value=[...names,name].join('\n');$('playerName').value='';ui('playerMessage',name+' added. Save settings to apply.');renderProfiles();$('playerName').focus?.();
+ $('players').value=[...names,name].join('\n');$('playerName').value='';commitListEdits();ui('playerMessage',name+' added and saved online.');renderProfiles();refresh();$('playerName').focus?.();
 }
 $('addPlayer').onclick=addPlayer;
 $('playerName').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();addPlayer();}};

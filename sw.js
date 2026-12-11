@@ -1,4 +1,4 @@
-const CACHE='ea-lucky-draw-online-v6';
+const CACHE='ea-lucky-draw-online-v7';
 const FILES=['./','./index.html','./style.css','./online-cloud.js','./app.js','./sound.js','./language.js','./language-catalog.js','./player-files.js','./manifest.json','./assets/icon.svg','./assets/favicon.png','./assets/christmas-frame.png','./assets/christmas-prize-stage.png','./assets/audio/wheel-spin.mp3','./assets/audio/winner.mp3','./assets/audio/countdown.mp3','./assets/audio/run.mp3','./assets/audio/elimination-bomb.wav'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

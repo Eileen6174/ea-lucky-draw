@@ -75,6 +75,11 @@
     }
   }
 
+  window.LuckyCloudSave = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveCloudState(), 100);
+  };
+
   function setCloudStatus(text) {
     if (statusElement) statusElement.textContent = text;
   }
