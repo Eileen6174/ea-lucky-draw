@@ -268,3 +268,6 @@ body.online-ready .online-auth{display:none}.online-cloud-status{font-size:.75re
 
 /* Keep the active game name beside EA on one line. */
 .brand{white-space:nowrap;flex-shrink:0}
+
+/* High-contrast fullscreen exit control. */
+html:fullscreen #exitFullscreen{width:34px!important;height:34px!important;border-radius:50%!important;background:#18212b!important;color:#f4f7fa!important;border:2px solid #080b0f!important;box-shadow:0 3px 12px #0009!important;font-size:22px!important;font-weight:900!important;line-height:1!important}
