@@ -265,3 +265,6 @@ body.online-loading main.app{display:none}
 .online-auth-card{width:min(440px,100%);display:grid;gap:18px;padding:36px;border:1px solid rgba(71,245,224,.38);border-radius:24px;background:rgba(7,8,18,.94);box-shadow:0 24px 80px rgba(0,0,0,.55)}
 .online-auth-card img{width:76px;height:76px;margin:auto}.online-auth-card h1,.online-auth-card p{margin:0}.online-auth-card label{display:grid;gap:8px}.online-auth-card input{width:100%}.online-auth-actions{display:flex;gap:12px;flex-wrap:wrap}.online-auth-actions button{flex:1}
 body.online-ready .online-auth{display:none}.online-cloud-status{font-size:.75rem;opacity:.82;white-space:nowrap}.online-signout{font-size:.8rem}
+
+/* Keep the active game name beside EA on one line. */
+.brand{white-space:nowrap;flex-shrink:0}
