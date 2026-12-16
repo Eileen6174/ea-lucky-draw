@@ -245,26 +245,25 @@ $('keepWinners').onchange=()=>{
 function winnerSVG(i,name){
  const female=profiles[name]?.gender==='female';
  const christmas=visualTheme==='christmas';
- const palettes=christmas?[['#c51f35','#6f1020','#fff4df'],['#157347','#0b4329','#f4d35e'],['#d83b46','#7d1721','#fff4df'],['#208a5b','#0e5135','#f4d35e'],['#b71c2b','#650c17','#fff4df']]:[['#e76f9a','#8f294f','#f8c8d8'],['#6c8fe8','#294b9b','#cad8ff'],['#8c6bd8','#4d328f','#ded1ff'],['#2eaa8b','#176653','#bcebdd'],['#df8b45','#8d481f','#ffe0bd']];
+ const palettes=christmas?[['#d82f43','#86162a','#fff5df'],['#168553','#0b5033','#ffe477'],['#df4250','#8c1828','#fff5df'],['#249b65','#11613f','#ffe477'],['#c72439','#771124','#fff5df']]:[['#e76f9a','#8f294f','#f8c8d8'],['#6c8fe8','#294b9b','#cad8ff'],['#8c6bd8','#4d328f','#ded1ff'],['#2eaa8b','#176653','#bcebdd'],['#df8b45','#8d481f','#ffe0bd']];
  const [shirt,dark,accent]=palettes[i%palettes.length];
- return `<svg class="front-winner casual-winner" viewBox="0 0 160 200" role="img" aria-label="Happy front-facing ${female?'female':'male'} winner cheering in elegant casual attire" xmlns="http://www.w3.org/2000/svg">
- <ellipse cx="80" cy="190" rx="38" ry="5" fill="#000" opacity=".22"/>
- ${female?'<path d="M64 39 Q46 36 47 63 L42 79 Q59 81 65 62 Z M95 39 Q113 37 114 63 L120 78 Q103 81 97 60 Z" fill="#352b28"/>':''}
- <g class="cheer-arm cheer-left"><path d="M61 81 L39 59 L25 34" fill="none" stroke="#ddb08b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 34 L20 25 M25 31 L27 22" stroke="#ddb08b" stroke-width="6" stroke-linecap="round"/></g>
- <g class="cheer-arm cheer-right"><path d="M99 81 L121 59 L135 34" fill="none" stroke="#ddb08b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M135 34 L140 25 M135 31 L133 22" stroke="#ddb08b" stroke-width="6" stroke-linecap="round"/></g>
- <path d="M69 124 L65 176 M91 124 L96 176" stroke="#ddb08b" stroke-width="12" stroke-linecap="round"/>
- <path d="M60 173 L71 173 L71 185 L53 185 Q50 180 60 177 Z M90 173 L101 173 L108 179 Q113 185 105 185 H90 Z" fill="#f4f7ff"/><path d="M53 185 H71 M90 185 H108" stroke="${shirt}" stroke-width="3"/>
- <path d="M73 64 H87 V79 H73 Z" fill="#ddb08b"/>
- <path d="M61 75 L72 70 Q80 78 88 70 L99 75 L104 96 L96 99 L98 125 H62 L64 99 L56 96 Z" fill="${shirt}"/>
- ${female?`<path d="M62 112 H98 L111 151 Q81 160 49 151 Z" fill="${shirt}"/><path d="M63 114 H97" stroke="${dark}" stroke-width="4"/><path d="M53 149 Q80 158 107 149" fill="none" stroke="${accent}" stroke-width="3"/><path d="M58 124 Q80 133 103 124" fill="none" stroke="#ffffff55" stroke-width="2"/>`:`<path d="M61 116 Q80 112 99 116 L97 132 H63 Z" fill="${dark}"/><path d="M63 128 H80 L76 176 H59 L62 145 Z" fill="${dark}"/><path d="M80 128 H97 L101 176 H84 Z" fill="${dark}"/><path d="M65 132 L62 171 M95 132 L98 171" stroke="#ffffff35" stroke-width="2"/><path d="M62 116 Q80 120 98 116" fill="none" stroke="${accent}" stroke-width="3"/>`}
- <ellipse cx="80" cy="46" rx="22" ry="27" fill="#ddb08b"/><ellipse cx="58" cy="48" rx="4" ry="7" fill="#ddb08b"/><ellipse cx="102" cy="48" rx="4" ry="7" fill="#ddb08b"/>
- <path d="M58 43 Q52 11 79 12 Q108 12 102 43 L96 32 Q81 35 68 26 L62 44 Z" fill="#352b28"/>
- ${christmas?'<path d="M56 28 Q59 4 82 5 Q105 6 118 24 Q107 20 99 25 Q82 16 60 31 Z" fill="#c51f35"/><path d="M58 27 Q80 21 101 27" fill="none" stroke="#fff8e7" stroke-width="7" stroke-linecap="round"/><circle cx="118" cy="24" r="7" fill="#fff8e7"/>':''}
- <path d="M66 43 Q71 39 76 43 M85 43 Q90 39 95 43" fill="none" stroke="#49352d" stroke-width="2" stroke-linecap="round"/>
- <path d="M66 49 Q71 43 76 49 M85 49 Q90 43 95 49" fill="none" stroke="#342b29" stroke-width="2.2" stroke-linecap="round"/>
- <path d="M80 49 L78 55 H82" fill="none" stroke="#b78262" stroke-width="1.2"/>
- <ellipse cx="66" cy="56" rx="4" ry="2" fill="#d68d7b" opacity=".65"/><ellipse cx="95" cy="56" rx="4" ry="2" fill="#d68d7b" opacity=".65"/>
- <path d="M70 59 Q80 64 91 59 Q87 71 80 70 Q73 70 70 59 Z" fill="#8d4140"/><path d="M72 60 Q80 63 89 60 L87 64 Q80 66 74 63 Z" fill="#fff"/>
+ return `<svg class="front-winner chibi-winner ${female?'chibi-female':'chibi-male'}" viewBox="0 0 200 240" role="img" aria-label="Cute ${female?'female':'male'} Christmas winner jumping and cheering" xmlns="http://www.w3.org/2000/svg">
+ <g class="winner-sparkles" aria-hidden="true"><path class="spark spark-a" d="M24 58v18M15 67h18"/><path class="spark spark-b" d="M172 77v20M162 87h20"/><path class="spark spark-c" d="M38 130v13M31 136h14"/><circle class="spark-dot dot-a" cx="163" cy="132" r="4"/><circle class="spark-dot dot-b" cx="27" cy="103" r="3"/></g>
+ <ellipse class="chibi-shadow" cx="100" cy="225" rx="48" ry="9" fill="#421018" opacity=".22"/>
+ <g class="chibi-body">
+  <g class="chibi-arm arm-left"><path d="M72 133 Q49 133 35 111" fill="none" stroke="${shirt}" stroke-width="18" stroke-linecap="round"/><circle cx="31" cy="106" r="10" fill="#f3c4a2"/><path d="M25 105q5-13 11-1M29 101l-1-9M34 103l4-8" fill="none" stroke="#f3c4a2" stroke-width="5" stroke-linecap="round"/></g>
+  <g class="chibi-arm arm-right"><path d="M128 133 Q151 133 165 111" fill="none" stroke="${shirt}" stroke-width="18" stroke-linecap="round"/><circle cx="169" cy="106" r="10" fill="#f3c4a2"/><path d="M175 105q-5-13-11-1M171 101l1-9M166 103l-4-8" fill="none" stroke="#f3c4a2" stroke-width="5" stroke-linecap="round"/></g>
+  <path d="M78 183l-6 34M122 183l6 34" stroke="${dark}" stroke-width="18" stroke-linecap="round"/>
+  <path d="M61 214q11-5 22 0l-2 11H55q-3-7 6-11M139 214q-11-5-22 0l2 11h26q3-7-6-11" fill="#fff9e9" stroke="${dark}" stroke-width="3"/>
+  <path d="M66 125q34-18 68 0l-8 66q-26 12-52 0z" fill="${shirt}" stroke="${dark}" stroke-width="3"/>
+  <path d="M70 149h60M76 177h48" stroke="${accent}" stroke-width="6" stroke-linecap="round" opacity=".9"/>
+  ${female?`<path d="M72 177q28 12 56 0l13 25q-41 15-82 0z" fill="${shirt}" stroke="${dark}" stroke-width="3"/><path d="M68 194q32 12 64 0" fill="none" stroke="${accent}" stroke-width="5"/>`:`<path d="M75 183h50l3 22-28-4-28 4z" fill="${dark}"/><path d="M100 184v18" stroke="${accent}" stroke-width="3"/>`}
+  <circle cx="100" cy="94" r="58" fill="#3b2928" opacity=".18"/>
+  ${female?'<path d="M49 93q-1-60 51-60t51 60v34q-10 10-22 13l-5-48H76l-5 48q-13-4-22-13z" fill="#4a3029"/>':'<path d="M51 85q4-52 49-52t49 52q-14-22-32-27-27 19-66 27" fill="#49312b"/>'}
+  <ellipse cx="100" cy="91" rx="51" ry="53" fill="#f3c4a2" stroke="#b96d58" stroke-width="2"/>
+  <g class="chibi-face"><g class="chibi-eyes"><ellipse cx="79" cy="88" rx="8" ry="11" fill="#2b2428"/><ellipse cx="121" cy="88" rx="8" ry="11" fill="#2b2428"/><circle cx="76" cy="84" r="3" fill="#fff"/><circle cx="118" cy="84" r="3" fill="#fff"/></g><ellipse cx="69" cy="105" rx="11" ry="6" fill="#ee8290" opacity=".7"/><ellipse cx="131" cy="105" rx="11" ry="6" fill="#ee8290" opacity=".7"/><path d="M84 108q16 20 32 0" fill="#9f4050" stroke="#71303c" stroke-width="2" stroke-linecap="round"/><path d="M91 113q9 5 18 0" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>
+  <g class="chibi-hat"><path d="M50 56q10-42 54-43 37 0 63 31-24-7-36 9-36-16-75 10z" fill="#d82f43" stroke="#8b1729" stroke-width="3"/><path d="M53 58q40-17 80-3" fill="none" stroke="#fff9e9" stroke-width="13" stroke-linecap="round"/><circle class="hat-pom" cx="166" cy="44" r="13" fill="#fff9e9"/></g>
+ </g>
  </svg>`;
 }
 
