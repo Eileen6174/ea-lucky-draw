@@ -193,7 +193,24 @@ $('gameTypeClose').onclick=()=>$('gameType').close();
 document.querySelectorAll?.('.game-card').forEach(card=>card.onclick=()=>{if(running||spinning||winner)return;gameMode=card.dataset.game;updateGameUI();persist();$('gameType').close();status(gameModes[gameMode].label+' selected. Add players and prizes, then start the draw.');});
 
 function showScreen(id){activeScreen=id;document.documentElement.classList.toggle('arena-active',id==='raceScreen'||id==='nameScreen'||id==='playerWheelScreen'||id==='specialScreen');document.documentElement.classList.toggle('wheel-active',id==='wheelPanel');['dashboard','raceScreen','nameScreen','playerWheelScreen','specialScreen','winnerScreen','wheelPanel'].forEach(key=>$(key).classList.toggle('hidden',key!==id));window.scrollTo?.({top:0,behavior:'instant'});}
-function showWinner(){showScreen('winnerScreen');$('winnerName').textContent=winner;$('winnerAvatar').innerHTML=winnerSVG(winnerIndex,winner);}
+function fitWinnerName(){
+ const name=$('winnerName');if(!name||activeScreen!=='winnerScreen')return;
+ const width=window.innerWidth||1280,height=window.innerHeight||800,fullscreen=!!document.fullscreenElement;
+ const max=Math.max(34,Math.min(fullscreen?70:75,width*.07,fullscreen?height*.07:75)),min=width<500?21:26;
+ name.classList.remove('winner-name-wrap');name.style.fontSize=max+'px';
+ const available=name.clientWidth||Math.min(width*(width<650?.86:fullscreen?.52:.58),780);
+ const measured=name.scrollWidth||Array.from(name.textContent||'').length*max*.58;
+ const single=Math.min(max,max*available/Math.max(measured,1));
+ if(single>=min){name.style.fontSize=single+'px';return;}
+ name.classList.add('winner-name-wrap');
+ const characters=Math.max(1,Array.from(name.textContent||'').length),longest=Math.max(1,...String(name.textContent||'').split(/\s+/).map(part=>Array.from(part).length));
+ let size=Math.min(max,available/(Math.max(longest,Math.ceil(characters/2))*.56));
+ name.style.fontSize=Math.max(min,size)+'px';
+ if(name.scrollHeight&&name.clientHeight&&name.scrollHeight>name.clientHeight+2)name.style.fontSize=min+'px';
+}
+function showWinner(){showScreen('winnerScreen');$('winnerName').textContent=winner;$('winnerAvatar').innerHTML=winnerSVG(winnerIndex,winner);fitWinnerName();requestAnimationFrame?.(fitWinnerName);}
+window.addEventListener?.('resize',()=>{if(activeScreen==='winnerScreen')fitWinnerName();});
+document.addEventListener?.('fullscreenchange',()=>requestAnimationFrame?.(fitWinnerName));
 function openPrize(){if(!winner)return;showScreen('wheelPanel');$('wheelWinner').textContent=winner;ui('wheelTitle',$('manual').checked?'Your selected prize.':'Spin for your prize.');ui('spin',$('manual').checked?'Award Selected Prize':'Spin for Prize');ui('result',awarded?'Prize recorded. Click Next Round.':$('manual').checked?'Your selected prize: '+prizes[selectedPrize]:'Your prize is one spin away.');drawWheel();refresh();}
 $('getPrize').onclick=()=>{openPrize();spin();};
  $('settingsOpen').onclick=()=>{if(!running&&!spinning){ensurePrizeEditor();renderProfiles();renderPrizes();$('settings').showModal();}};

@@ -313,3 +313,11 @@ html:fullscreen .winner-avatar .chibi-winner{width:100%;height:100%}
 .winner-avatar:has(.winner-mascot-stage):after{bottom:3%;width:58%;animation:mascotAssetShadow 3.2s ease-in-out 1.8s infinite}@keyframes mascotAssetShadow{0%,100%{transform:scaleX(1);opacity:.8}50%{transform:scaleX(.78);opacity:.45}}
 @media(max-width:650px){.winner-avatar .winner-mascot-stage{filter:drop-shadow(0 8px 8px #5d102b32)}}
 @media(prefers-reduced-motion:reduce){.winner-mascot-stage,.winner-mascot-stage .mascot-pose,.mascot-glint,.winner-avatar:has(.winner-mascot-stage):after{animation:none!important}.winner-mascot-stage .mascot-hug{display:none}}
+
+/* Keep winner names inside the decoration-free centre column. */
+#winnerName{display:block;width:min(780px,58vw);max-width:calc(100vw - 36px);margin-left:auto;margin-right:auto;line-height:.96;text-align:center;white-space:nowrap;overflow:visible;overflow-wrap:normal;word-break:normal;text-wrap:balance}
+#winnerName.winner-name-wrap{width:min(780px,58vw);white-space:normal;overflow-wrap:anywhere;line-height:.94}
+html.theme-christmas #winnerName{width:min(720px,54vw)}html.theme-christmas #winnerName.winner-name-wrap{width:min(720px,54vw)}
+html:fullscreen #winnerName,html.theme-christmas:fullscreen #winnerName{width:min(760px,52vw);max-width:calc(100vw - 48px);line-height:.94}
+@media(max-width:650px){#winnerName,#winnerName.winner-name-wrap,html.theme-christmas #winnerName,html.theme-christmas #winnerName.winner-name-wrap,html:fullscreen #winnerName,html.theme-christmas:fullscreen #winnerName{width:86vw;max-width:86vw}}
+@media(min-width:1600px){html:fullscreen #winnerName,html.theme-christmas:fullscreen #winnerName{width:min(820px,46vw)}}
