@@ -243,28 +243,12 @@ $('keepWinners').onchange=()=>{
  renderProfiles();
 };
 function winnerSVG(i,name){
- const female=profiles[name]?.gender==='female';
- const christmas=visualTheme==='christmas';
- const palettes=christmas?[['#d82f43','#86162a','#fff5df'],['#168553','#0b5033','#ffe477'],['#df4250','#8c1828','#fff5df'],['#249b65','#11613f','#ffe477'],['#c72439','#771124','#fff5df']]:[['#e76f9a','#8f294f','#f8c8d8'],['#6c8fe8','#294b9b','#cad8ff'],['#8c6bd8','#4d328f','#ded1ff'],['#2eaa8b','#176653','#bcebdd'],['#df8b45','#8d481f','#ffe0bd']];
- const [shirt,dark,accent]=palettes[i%palettes.length];
- return `<svg class="front-winner chibi-winner ${female?'chibi-female':'chibi-male'}" viewBox="0 0 200 240" role="img" aria-label="Cute ${female?'female':'male'} Christmas winner jumping and cheering" xmlns="http://www.w3.org/2000/svg">
- <g class="winner-sparkles" aria-hidden="true"><path class="spark spark-a" d="M24 58v18M15 67h18"/><path class="spark spark-b" d="M172 77v20M162 87h20"/><path class="spark spark-c" d="M38 130v13M31 136h14"/><circle class="spark-dot dot-a" cx="163" cy="132" r="4"/><circle class="spark-dot dot-b" cx="27" cy="103" r="3"/></g>
- <ellipse class="chibi-shadow" cx="100" cy="225" rx="48" ry="9" fill="#421018" opacity=".22"/>
- <g class="chibi-body">
-  <g class="chibi-arm arm-left"><path d="M72 133 Q49 133 35 111" fill="none" stroke="${shirt}" stroke-width="18" stroke-linecap="round"/><circle cx="31" cy="106" r="10" fill="#f3c4a2"/><path d="M25 105q5-13 11-1M29 101l-1-9M34 103l4-8" fill="none" stroke="#f3c4a2" stroke-width="5" stroke-linecap="round"/></g>
-  <g class="chibi-arm arm-right"><path d="M128 133 Q151 133 165 111" fill="none" stroke="${shirt}" stroke-width="18" stroke-linecap="round"/><circle cx="169" cy="106" r="10" fill="#f3c4a2"/><path d="M175 105q-5-13-11-1M171 101l1-9M166 103l-4-8" fill="none" stroke="#f3c4a2" stroke-width="5" stroke-linecap="round"/></g>
-  <path d="M78 183l-6 34M122 183l6 34" stroke="${dark}" stroke-width="18" stroke-linecap="round"/>
-  <path d="M61 214q11-5 22 0l-2 11H55q-3-7 6-11M139 214q-11-5-22 0l2 11h26q3-7-6-11" fill="#fff9e9" stroke="${dark}" stroke-width="3"/>
-  <path d="M66 125q34-18 68 0l-8 66q-26 12-52 0z" fill="${shirt}" stroke="${dark}" stroke-width="3"/>
-  <path d="M70 149h60M76 177h48" stroke="${accent}" stroke-width="6" stroke-linecap="round" opacity=".9"/>
-  ${female?`<path d="M72 177q28 12 56 0l13 25q-41 15-82 0z" fill="${shirt}" stroke="${dark}" stroke-width="3"/><path d="M68 194q32 12 64 0" fill="none" stroke="${accent}" stroke-width="5"/>`:`<path d="M75 183h50l3 22-28-4-28 4z" fill="${dark}"/><path d="M100 184v18" stroke="${accent}" stroke-width="3"/>`}
-  <circle cx="100" cy="94" r="58" fill="#3b2928" opacity=".18"/>
-  ${female?'<path d="M49 93q-1-60 51-60t51 60v34q-10 10-22 13l-5-48H76l-5 48q-13-4-22-13z" fill="#4a3029"/>':'<path d="M51 85q4-52 49-52t49 52q-14-22-32-27-27 19-66 27" fill="#49312b"/>'}
-  <ellipse cx="100" cy="91" rx="51" ry="53" fill="#f3c4a2" stroke="#b96d58" stroke-width="2"/>
-  <g class="chibi-face"><g class="chibi-eyes"><ellipse cx="79" cy="88" rx="8" ry="11" fill="#2b2428"/><ellipse cx="121" cy="88" rx="8" ry="11" fill="#2b2428"/><circle cx="76" cy="84" r="3" fill="#fff"/><circle cx="118" cy="84" r="3" fill="#fff"/></g><ellipse cx="69" cy="105" rx="11" ry="6" fill="#ee8290" opacity=".7"/><ellipse cx="131" cy="105" rx="11" ry="6" fill="#ee8290" opacity=".7"/><path d="M84 108q16 20 32 0" fill="#9f4050" stroke="#71303c" stroke-width="2" stroke-linecap="round"/><path d="M91 113q9 5 18 0" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>
-  <g class="chibi-hat"><path d="M50 56q10-42 54-43 37 0 63 31-24-7-36 9-36-16-75 10z" fill="#d82f43" stroke="#8b1729" stroke-width="3"/><path d="M53 58q40-17 80-3" fill="none" stroke="#fff9e9" stroke-width="13" stroke-linecap="round"/><circle class="hat-pom" cx="166" cy="44" r="13" fill="#fff9e9"/></g>
- </g>
- </svg>`;
+ const female=profiles[name]?.gender==='female',variant=female?'female':'male';
+ return `<div class="winner-mascot-stage mascot-${variant}" role="img" aria-label="Premium kawaii ${variant} Christmas winner celebrating">
+  <img class="mascot-pose mascot-cheer" src="assets/winner-${variant}-cheer.png" alt="" draggable="false">
+  <img class="mascot-pose mascot-hug" src="assets/winner-${variant}-hug.png" alt="" draggable="false" aria-hidden="true">
+  <span class="mascot-glint glint-one" aria-hidden="true">✦</span><span class="mascot-glint glint-two" aria-hidden="true">★</span><span class="mascot-glint glint-three" aria-hidden="true">✧</span>
+ </div>`;
 }
 
 // Integrating positive, alternating speeds keeps every runner moving forward.

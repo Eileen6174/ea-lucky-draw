@@ -299,3 +299,17 @@ html:fullscreen .winner-avatar{width:min(330px,36vh,32vw);height:min(380px,44vh)
 html:fullscreen .winner-avatar{flex:0 1 auto;width:min(330px,36vh,32vw);height:min(380px,44vh);margin:2px auto}
 html:fullscreen .winner-avatar .chibi-winner{width:100%;height:100%}
 @media(max-height:620px){html:fullscreen .winner-avatar{width:min(245px,34vh,31vw);height:min(280px,40vh)}html:fullscreen .winner-screen{gap:1px}html:fullscreen .winner-screen h2{font-size:clamp(18px,3.5vh,34px)}}
+
+/* Premium raster mascot poses: rendered artwork, animated as a layered character performance. */
+.winner-avatar .winner-mascot-stage{position:relative;width:100%;height:100%;z-index:2;transform-origin:50% 88%;animation:mascotArrival 1.8s cubic-bezier(.18,.84,.26,1) 1,mascotDance 3.2s ease-in-out 1.8s infinite;filter:drop-shadow(0 14px 12px #5d102b38)}
+.winner-mascot-stage .mascot-pose{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;user-select:none;pointer-events:none;will-change:transform,opacity;transform-origin:50% 84%}
+.winner-mascot-stage .mascot-cheer{animation:mascotCheerPose 6.4s ease-in-out infinite}.winner-mascot-stage .mascot-hug{opacity:0;animation:mascotHugPose 6.4s ease-in-out infinite}
+.mascot-glint{position:absolute;color:#ffe36b;font-size:clamp(18px,2.4vw,30px);line-height:1;text-shadow:0 0 9px #fff,0 0 18px #ffd84d;animation:mascotGlint 1.15s ease-in-out infinite alternate;z-index:3}.glint-one{left:7%;top:18%}.glint-two{right:5%;top:31%;animation-delay:-.55s;color:#7cf1d0}.glint-three{left:13%;bottom:20%;animation-delay:-.9s;color:#ff8eae}
+@keyframes mascotArrival{0%{transform:translateY(45px) scale(.65);opacity:0}18%{opacity:1}35%{transform:translateY(-38px) rotate(-5deg) scale(1.07)}54%{transform:translateY(2px) rotate(4deg) scale(.98,1.03)}72%{transform:translateY(-22px) rotate(-3deg) scale(1.035)}100%{transform:none}}
+@keyframes mascotDance{0%,100%{transform:translateY(0) rotate(-2deg)}25%{transform:translate(-8px,-9px) rotate(-4deg)}50%{transform:translateY(-4px) rotate(1deg)}75%{transform:translate(8px,-10px) rotate(4deg)}}
+@keyframes mascotCheerPose{0%,7%,32%,100%{opacity:1;transform:scale(1) translateY(0)}10%{transform:scale(.97,1.04) translateY(-7px)}14%{transform:scale(1.025,.98) translateY(0)}18%{transform:scale(.97,1.04) translateY(-6px)}22%{transform:scale(1.02,.985) translateY(0)}38%,65%{opacity:0;transform:scale(.96) translateY(5px)}72%{opacity:1;transform:scale(1.02) translateY(-5px)}}
+@keyframes mascotHugPose{0%,31%,69%,100%{opacity:0;transform:scale(.94) translateY(8px) rotate(-2deg)}39%,61%{opacity:1;transform:scale(1.02) translateY(-4px) rotate(2deg)}46%{transform:scale(.985,1.025) translateY(-9px) rotate(-2deg)}54%{transform:scale(1.02,.985) translateY(-2px) rotate(2deg)}}
+@keyframes mascotGlint{from{opacity:.25;transform:scale(.45) rotate(0)}to{opacity:1;transform:scale(1.2) rotate(38deg)}}
+.winner-avatar:has(.winner-mascot-stage):after{bottom:3%;width:58%;animation:mascotAssetShadow 3.2s ease-in-out 1.8s infinite}@keyframes mascotAssetShadow{0%,100%{transform:scaleX(1);opacity:.8}50%{transform:scaleX(.78);opacity:.45}}
+@media(max-width:650px){.winner-avatar .winner-mascot-stage{filter:drop-shadow(0 8px 8px #5d102b32)}}
+@media(prefers-reduced-motion:reduce){.winner-mascot-stage,.winner-mascot-stage .mascot-pose,.mascot-glint,.winner-avatar:has(.winner-mascot-stage):after{animation:none!important}.winner-mascot-stage .mascot-hug{display:none}}
