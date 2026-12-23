@@ -396,4 +396,79 @@ html:fullscreen .wheel-panel .wheel-stage .wheel-wrap {
   background:linear-gradient(#5a270de8,#241006ed);color:#fff;font-size:clamp(12px,1.5vw,18px);font-weight:900;line-height:1.15;text-align:center;text-shadow:0 2px 3px #000;overflow-wrap:anywhere;box-shadow:0 7px 18px #0007;z-index:9}
 html.theme-christmas .wheel-stage .wheel-wrap{background:linear-gradient(145deg,#fff5b8,#bd7920 18%,#ffe28a 37%,#75400c 56%,#fff0a5 75%,#a96114);box-shadow:0 5px 0 #7c450e,0 13px 0 #4d2708,0 24px 24px #243c2899,0 0 0 3px #fff5bc}
 html.theme-christmas .wheel-stage .wheel-wrap:before{border-color:#fff3ad;box-shadow:inset 0 0 13px #542609,0 0 0 calc(.008 * var(--diameter)) #8c520f}
+/* Fullscreen wheels share a compact header and a flexible centre row.
+   The pointer extends to 54.84% of the diameter from the centre. */
+html:fullscreen:has(#playerWheelScreen:not(.hidden), #wheelPanel:not(.hidden)) {
+  --wheel-footer: max(30px, 7dvh);
+}
+html:fullscreen:has(#playerWheelScreen:not(.hidden), #wheelPanel:not(.hidden)) main.app {
+  padding: calc(38px + clamp(10px,1.8vh,20px)) 2vw var(--wheel-footer);
+}
+html:fullscreen main.app > :is(#playerWheelScreen,#wheelPanel):not(.hidden) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto;
+  align-items:center;
+  justify-items:center;
+  padding:4px 0;
+  gap:0 1vw;
+}
+html:fullscreen :is(#playerWheelScreen,#wheelPanel) > .eyebrow {display:none}
+html:fullscreen :is(#playerWheelScreen,#wheelPanel) h2 {
+  grid-column:2;
+  font-size:clamp(16px,min(3.2vh,3.4vw),36px);
+  line-height:1.15;
+  margin:0;
+}
+html:fullscreen :is(#playerWheelRound,#wheelWinner) {
+  grid-column:3;
+  justify-self:start;
+  padding:3px 7px;
+  margin:0;
+  max-width:100%;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+html:fullscreen :is(#playerWheelScreen,#wheelPanel) .wheel-stage {
+  grid-area:2 / 1 / 3 / -1;
+  align-self:stretch;
+  height:auto;
+  margin:0;
+}
+html:fullscreen #playerWheelScreen .wheel-stage {margin-bottom:clamp(26px,3.5vh,36px)}
+html:fullscreen #playerWheelStatus {
+  grid-column:1 / -1;
+  margin:0;
+  line-height:1.2;
+  max-width:90%;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+html:fullscreen #wheelPanel #spin {grid-area:3 / 1;justify-self:end}
+html:fullscreen #wheelPanel #result {grid-area:3 / 2;max-width:42vw;font-size:clamp(12px,2vh,20px)}
+html:fullscreen #wheelPanel #next {grid-area:3 / 3;justify-self:start}
+html:fullscreen #wheelPanel button {max-width:100%;padding:6px 10px}
+html:fullscreen .wheel-stage > * {
+  --diameter:min(90cqw,calc(100cqh - 22px),var(--frame-limit,100vw));
+}
+html:fullscreen .wheel-selection {
+  top:calc(50% + .5 * var(--diameter) + 11px);
+  font-size:clamp(12px,2vh,20px);
+  padding:4px 14px;
+  max-width:48vw;
+}
+/* Keep clear of the trees and gifts flanking the transparent centre.
+   On squarer displays move the sides of the artwork farther out. */
+html.theme-christmas:fullscreen:has(#playerWheelScreen:not(.hidden), #wheelPanel:not(.hidden)) {
+  --frame-width:clamp(100vw,calc(225dvh - 290px),160vw);
+  --frame-limit:calc(.4 * var(--frame-width));
+}
+html.theme-christmas:fullscreen:has(#playerWheelScreen:not(.hidden), #wheelPanel:not(.hidden)) body:after {
+  background-size:var(--frame-width) 100%;
+}
+@media (max-aspect-ratio: 1/1) {
+  html:fullscreen #wheelPanel #result {max-width:35vw}
+}
 @media(min-width:1600px){html:fullscreen #winnerName,html.theme-christmas:fullscreen #winnerName{width:min(820px,46vw)}}
